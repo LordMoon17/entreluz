@@ -1,0 +1,12 @@
+{
+  "file_format_version": "1.2.1",
+  "layer": {
+    "name": "VK_LAYER_ENTRELUZ_fotogramas",
+    "type": "GLOBAL",
+    "library_path": "@CAPA_RUTA@",
+    "library_arch": "64",
+    "api_version": "1.4.300",
+    "implementation_version": "1",
+    "description": "Entreluz: capa de paso experimental, mide y copia fotogramas"
+  }
+}
