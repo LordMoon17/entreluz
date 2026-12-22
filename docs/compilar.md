@@ -62,3 +62,7 @@ ffmpeg -i video.mp4 -frames:v 3 f%d.ppm
 ```
 
 Necesita la capa de validación de Khronos. En macOS con Homebrew puede hacer falta `DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib`.
+
+## Pruebas automáticas
+
+`ctest` prueba los dos motores. La prueba de FSR 3 **se omite** si la GPU no admite subgrupos de 32 o 64, como ocurre en la integración continua de GitHub, que usa Vulkan por CPU. Hay que ejecutarla en un equipo con GPU antes de publicar cambios.
