@@ -19,14 +19,14 @@ call :paso 4-pruebas probar || goto mal
 call :paso 5-1080p tiempos --vueltas 300 || goto mal
 call :paso 6-1080p-ritmo60 tiempos --vueltas 300 --fps 60 || goto mal
 call :paso 7-calidad calidad --csv %S%\calidad-windows.csv || goto mal
-echo TERMINADA>>%S%\estado.txt
+>>%S%\estado.txt echo TERMINADA
 echo.
 echo Prueba completa. Conserva la carpeta %S%.
 goto fin
 
 :paso
 echo Paso %1...
-echo %1 empezado>>%S%\estado.txt
+>>%S%\estado.txt echo %1 empezado
 set NOMBRE=%1
 set ORDEN=%2
 shift
@@ -40,11 +40,11 @@ goto mas
 :lanzar
 fgtool.exe %ORDEN%%RESTO% >%S%\%NOMBRE%.txt 2>&1
 set C=%errorlevel%
-echo %NOMBRE% codigo %C%>>%S%\estado.txt
+>>%S%\estado.txt echo %NOMBRE% codigo %C%
 exit /b %C%
 
 :mal
-echo PARADA>>%S%\estado.txt
+>>%S%\estado.txt echo PARADA
 echo.
 echo Se ha parado en el paso %NOMBRE%. No sigas con las pruebas B y C.
 echo Conserva la carpeta %S%.
