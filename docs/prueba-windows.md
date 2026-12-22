@@ -1,6 +1,8 @@
 # Plan de prueba en Windows
 
-**Nada de esto se ha ejecutado todavía con la GPU de Apple en Windows.** Son tres pruebas y cada una decide si se pasa a la siguiente. Ninguna sustituye el controlador, cambia el registro ni toca la instalación del juego.
+**Prueba A: superada en ARM64 el 22 de diciembre de 2026** ([resultados](resultados.md)). Falta su versión x64. Las pruebas B y C no se han hecho.
+
+Son tres pruebas y cada una decide si se pasa a la siguiente. Ninguna sustituye el controlador, cambia el registro ni toca la instalación del juego.
 
 ## Antes de empezar
 
@@ -10,7 +12,7 @@
 
 ## Prueba A: interpolador solo, sin juego
 
-**Necesita un arranque. Dura unos 5 minutos.** Mide los dos motores: primero el propio, más ligero, y después FSR 3. Responde a la pregunta principal: ¿cuánto cuesta con el controlador de Windows?
+**Necesita un arranque. Dura unos dos minutos.** Mide los dos motores: primero el propio, más ligero, y después FSR 3. Responde a la pregunta principal: ¿cuánto cuesta con el controlador de Windows?
 
 1. Copia en una carpeta `fgtool.exe` (ARM64) y [`prueba-a.cmd`](../windows/prueba-a.cmd).
 2. Activa la GPU como siempre.
@@ -32,6 +34,16 @@ Si solo falla o va lento FSR 3, se puede seguir con el motor propio.
 
 Después se repite con el `fgtool.exe` x64 para confirmar que el coste no cambia con Prism.
 
+Resultado con ARM64 en un M3 Pro:
+
+| Medida a 1080p | FSR 3 | Motor propio | Decisión |
+|---|---:|---:|---|
+| Pruebas automáticas | Todas bien | Todas bien | Seguir |
+| Mediana de GPU | 5,13 ms | 3,29 ms | Seguir |
+| Máximo de GPU | 5,30 ms | 3,37 ms | Seguir |
+| Reinicios de GPU | 0 | 0 | Seguir |
+| Diferencia de PSNR con macOS | 0,02 dB | 0,00 dB | Seguir |
+
 ## Prueba B: capa de paso
 
 **Requiere programar la capa (fase 3).** La capa se carga en el juego y copia los fotogramas, pero **no interpola**. Separa los problemas de la capa de los del algoritmo.
@@ -39,6 +51,8 @@ Después se repite con el `fgtool.exe` x64 para confirmar que el coste no cambia
 - Se activa solo para ese proceso, con `VK_ADD_LAYER_PATH` y `VK_INSTANCE_LAYERS`, desde un lanzador propio.
 - Juego de referencia: PEAK, con Vulkan, a 1080p y gráficos bajos, en una partida de un solo jugador.
 - Dos partidas de 5 minutos en la misma zona: una sin la capa y otra con ella.
+
+Conviene hacer en el mismo arranque la prueba A x64, que dura pocos minutos (la ARM64 tardó minuto y medio), y anotar si el aviso `compute-no-scope` del controlador coincide con esperas al presentar.
 
 **Se sigue si** los FPS bajan menos de un 3 %, no hay reinicios de GPU, y cambiar de tamaño, minimizar y salir funcionan.
 

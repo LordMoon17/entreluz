@@ -7,7 +7,7 @@
 La interpolación se basa en **AMD FSR 3.1.4**, de código abierto. Entreluz estima los datos que normalmente le daría el juego: el movimiento y la profundidad.
 
 > [!WARNING]
-> **Fase 1 de 4: todavía no se puede usar en un juego.** Hoy existe el interpolador, medido fuera de línea en macOS. La capa que lo conecta con los juegos de Windows está diseñada, pero no programada.
+> **Todavía no se puede usar en un juego.** Hoy existe el interpolador, medido fuera de línea en macOS y en Windows con la GPU de Apple. La capa que lo conecta con los juegos de Windows está diseñada, pero no programada.
 
 ![Motor propio, FSR 3 y fotograma real](docs/imagenes/comparacion-motores.jpg)
 *Giro de cámara, reja y cables. Izquierda: primer algoritmo propio. Centro: FSR 3 con datos estimados. Derecha: el fotograma real.*
@@ -25,7 +25,8 @@ Escenas sintéticas a 1920×1080, comparadas con el fotograma intermedio **real*
 | Interfaz fija sobre fondo móvil | 43,1 dB | **45,7 dB** | 27,7 dB |
 | Cables finos | 30,8 dB | **34,3 dB** | 26,1 dB |
 
-- **Coste a 1080p:** 4,3 ms de GPU por fotograma generado con FSR 3 y 2,8 ms con el algoritmo propio (mediana en un M3 Pro **con macOS y MoltenVK**).
+- **Coste a 1080p en Windows:** 5,1 ms de GPU por fotograma generado con FSR 3 y 3,3 ms con el algoritmo propio (mediana en un M3 Pro, sin juego). En macOS son 4,3 y 2,8 ms.
+- **Misma calidad en los dos sistemas:** la diferencia no pasa de 0,02 dB.
 - **Por qué FSR 3 es la base:** aguanta mucho mejor los giros de cámara y los patrones repetidos, donde el algoritmo propio rompe la imagen.
 - **Qué falla todavía:** los cables finos salen a trozos, puede perder detalles muy pequeños de la interfaz y un destello interrumpe la interpolación unos fotogramas.
 
@@ -37,7 +38,8 @@ Tabla completa, método y límites en [docs/resultados.md](docs/resultados.md).
 |---|---|
 | FSR 3 y algoritmo propio en macOS sobre GPU de Apple | Medidos, con pruebas automáticas |
 | `fgtool.exe` para Windows x64, ARM64 y ARM64EC | Arranca en una máquina virtual con Windows 11 ARM64, sin GPU |
-| Cualquiera de los dos en Windows con la GPU de Apple | **Sin probar** |
+| Los dos en Windows 11 ARM64 con la GPU de Apple (M3 Pro) | Medidos sin juego: 13 de 13 pasos bien |
+| Versión x64 en Windows con la GPU | **Sin probar** |
 | Capa de Vulkan para juegos | **Sin programar** |
 | Mejora en un juego real | **Sin medir** |
 
@@ -79,4 +81,4 @@ Más órdenes y compilación para Windows en [docs/compilar.md](docs/compilar.md
 
 El código propio tiene licencia [MIT](LICENSE). La carpeta [`terceros/fidelityfx`](terceros/fidelityfx) contiene shaders de AMD FidelityFX SDK 1.1.4 sin modificar, © Advanced Micro Devices, Inc., con su propia [licencia MIT](terceros/fidelityfx/LICENSE.txt). No contiene código, shaders ni modelos de Apple o Lossless Scaling. No está afiliado a Apple, AMD, Microsoft ni Aurora Silicon, y sus marcas pertenecen a sus dueños.
 
-**English:** experimental, open-source frame generation for Windows 11 on ARM running on Apple GPUs. Stage 1 only: AMD FSR 3.1.4 frame interpolation (unmodified MIT shaders) runs offline in Vulkan with motion vectors and depth estimated from the final images, and is measured against ground truth; the in-game Vulkan layer is designed but not written yet. Documentation is in Spanish.
+**English:** experimental, open-source frame generation for Windows 11 on ARM running on Apple GPUs. Not usable in games yet: AMD FSR 3.1.4 frame interpolation (unmodified MIT shaders) runs offline in Vulkan with motion vectors and depth estimated from the final images, and is measured against ground truth on macOS and on Windows 11 ARM64 with an M3 Pro GPU; the in-game Vulkan layer is designed but not written yet. Documentation is in Spanish.

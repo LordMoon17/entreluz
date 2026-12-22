@@ -1,6 +1,44 @@
 # Resultados
 
-Medidos el 21 de diciembre de 2026 en un M3 Pro con **macOS y MoltenVK 1.4.2**. **No son resultados de Windows ni de un juego.**
+Medidos el 21 y 22 de diciembre de 2026 en un M3 Pro, con **macOS** (MoltenVK 1.4.2) y con **Windows 11 ARM64** (controlador Borealis, Mesa 27.0.0-devel). **Ninguno es de un juego.**
+
+## Prueba A: Windows con la GPU de Apple
+
+Los 13 pasos terminaron bien, con `fgtool.exe` ARM64 y sin ningún juego abierto. Los contadores del controlador, guardados después de la prueba, marcan 0 reinicios y 0 fallos de GPU en ese arranque. **Los dos motores cumplen los criterios para seguir** del [plan de prueba](prueba-windows.md).
+
+**Calidad:** igual que en macOS. En las 16 escenas y los dos motores, el PSNR cambia como mucho 0,02 dB.
+
+**Coste de GPU por fotograma generado:**
+
+| Motor | Resolución | Ritmo | Mediana | Percentil 95 | Máximo | macOS, mediana |
+|---|---|---|---:|---:|---:|---:|
+| FSR 3 | 1280×720 | seguido | 2,68 ms | 2,70 ms | 2,70 ms | 2,02 ms |
+| FSR 3 | 1920×1080 | seguido | 5,13 ms | 5,15 ms | 5,22 ms | 4,30 ms |
+| FSR 3 | 1920×1080 | 60 por segundo | 5,13 ms | 5,14 ms | 5,30 ms | 10,04 ms |
+| Propio | 1280×720 | seguido | 1,74 ms | 1,75 ms | 1,75 ms | 1,47 ms |
+| Propio | 1920×1080 | seguido | 3,29 ms | 3,33 ms | 3,36 ms | 2,81 ms |
+| Propio | 1920×1080 | 60 por segundo | 3,30 ms | 3,34 ms | 3,37 ms | 7,93 ms |
+
+- A 1080p, Windows tarda **un 19 % más** que macOS con FSR 3 y un 17 % más con el motor propio.
+- El tiempo es muy regular y no sube al trabajar a ritmo de juego, al contrario que en macOS.
+- Los 5,13 ms de FSR 3 son el **total por fotograma**. Ya incluyen los 2,68 ms del flujo óptico, que en los datos aparece como `preparar`.
+- **No se ha medido** con un juego usando la GPU a la vez, ni la versión x64.
+
+### Aviso del controlador
+
+Todas las ejecuciones que usan la GPU muestran una vez este mensaje:
+
+```text
+agxw-v6: refused kind=write-set causes=compute-no-scope cs=cdm observed=1 ranges=0
+```
+
+A pesar de la palabra *refused*, **el trabajo no se rechaza**. Según el código del controlador, un cálculo normal de un programa no declara qué memoria de pantalla escribe. El controlador avisa una vez por programa y, por seguridad, declara que podría tocarlas todas. Los resultados correctos lo confirman.
+
+Aquí no tiene efecto, porque no hay pantalla de por medio. **En la capa podría tenerlo:** cada fotograma generado podría esperar a la presentación sin necesidad. Se comprobará en la prueba B.
+
+## Medidas en macOS
+
+Todo lo que sigue se midió en macOS. La calidad vale también para Windows; los tiempos, no.
 
 ## Comparación: FSR 3 frente al algoritmo propio
 

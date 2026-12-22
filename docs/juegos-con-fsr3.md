@@ -11,7 +11,7 @@ Si un juego ya ofrece la generación de fotogramas de FSR 3, **es mejor usar la 
 | Direct3D 12 o Vulkan | El SDK 1.1.4 solo trae esas dos versiones. Un juego de Direct3D 11 no puede usarla |
 | Que el controlador instalado incluya Direct3D 12 | **Por comprobar en cada equipo.** Es lo primero que hay que mirar, porque la mayoría de los juegos usan esa versión |
 | Subgrupos de 32 o 64 | El controlador de Vulkan declara 32 en su código |
-| Operaciones atómicas sobre imágenes de 32 bits | Funcionan en la misma GPU con macOS. En Windows, sin probar |
+| Operaciones atómicas sobre imágenes de 32 bits | Funcionan en la misma GPU con macOS y con Windows |
 | Presentación con ritmo regular | FSR 3 usa su propia cadena de imágenes y un hilo aparte. **Es el punto con más riesgo** |
 | Pantalla por encima de 60 Hz | Con 60 Hz no se ven más de 60 FPS |
 

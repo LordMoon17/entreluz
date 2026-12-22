@@ -12,8 +12,9 @@ Cada fase termina con una medida, no con una fecha.
 
 ## Fase 2: medir en Windows, sin juego
 
-- [ ] Ejecutar `fgtool` con la GPU de Apple en Windows
-- [ ] Comparar calidad y coste con macOS
+- [x] Ejecutar `fgtool` ARM64 con la GPU de Apple en Windows
+- [x] Comparar calidad y coste con macOS
+- [ ] Ejecutar la versión x64
 - [ ] Conservar cables e interfaz pequeña con FSR 3
 - [ ] No confundir destellos con cortes de escena: usar la medida de corte del motor propio
 - [ ] Abaratar FSR 3: 16 bits, reutilizar memoria y menos esperas entre pasadas

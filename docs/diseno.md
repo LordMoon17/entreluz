@@ -1,6 +1,6 @@
 # Diseño
 
-Estado: fase 1. Lo marcado como **[medido]** tiene datos en [resultados.md](resultados.md); lo marcado como **[estimado]** es un cálculo; el resto es diseño sin probar.
+Estado: interpolador medido en macOS y en Windows; capa sin programar. Lo marcado como **[medido]** tiene datos en [resultados.md](resultados.md); lo marcado como **[estimado]** es un cálculo; el resto es diseño sin probar.
 
 ## Objetivo
 
@@ -29,7 +29,7 @@ Se midieron los dos caminos con las mismas escenas **[medido]**:
 | Giros de cámara y patrones repetidos | **Aguanta** | Se rompe |
 | Interfaz fija y cables finos | Pierde detalle | **Mejor** |
 | Destellos | Los toma por un corte | **Los resuelve** |
-| Coste a 1080p en macOS | 4,3 ms | **2,8 ms** |
+| Coste a 1080p en Windows | 5,1 ms | **3,3 ms** |
 | Requisitos de la GPU | Subgrupos de 32 o 64, operaciones atómicas en imágenes | **Vulkan 1.1** |
 
 **Se elige FSR 3**, y el algoritmo propio queda como opción barata. Los dos se manejan igual desde el resto del programa, así que cambiar de uno a otro no afecta a la capa.
@@ -104,16 +104,20 @@ Los juegos x64 corren traducidos por Prism. La capa puede ser x64 o ARM64EC; la 
 
 ## Coste
 
-- A 1080p: **4,3 ms** por fotograma generado y 59 MiB con FSR 3; 2,8 ms y 28 MiB con el motor propio **[medido en macOS]**. En Windows usa otro controlador y puede ser muy distinto.
+- A 1080p en Windows: **5,1 ms** por fotograma generado y 59 MiB con FSR 3; 3,3 ms y 28 MiB con el motor propio **[medido sin juego]**. En macOS son 4,3 y 2,8 ms.
+- Falta sumar la copia de cada fotograma y lo que cueste compartir la GPU con el juego.
 - La GPU es la misma que dibuja el juego, así que **los FPS renderizados bajan**.
 
-Ejemplo **[estimado]** para un juego limitado por la GPU y suponiendo en Windows el mismo coste que en macOS:
+Ejemplo **[estimado]** para un juego limitado por la GPU con FSR 3 y el coste medido en Windows:
 
 | Sin generación | Renderizados con generación | Mostrados |
 |---:|---:|---:|
-| 81 | 60 | 120 |
-| 60 | 48 | 95 |
-| 40 | 34 | 68 |
+| 87 | 60 | 120 |
+| 81 | 57 | 114 |
+| 60 | 46 | 92 |
+| 40 | 33 | 66 |
+
+Para llenar una pantalla de 120 Hz, el juego tiene que alcanzar por sí solo unos **87 FPS** con FSR 3 o **75** con el motor propio.
 
 El límite real es la pantalla. Si Windows la usa a 60 Hz, mostrar más de 60 no aporta nada. Con 120 Hz, lo razonable es fijar el juego a 60 y mostrar 120.
 
@@ -124,8 +128,8 @@ Para crear el intermedio hay que esperar al siguiente fotograma real, y este se 
 | FPS renderizados | Latencia añadida [estimado] |
 |---:|---:|
 | 60 | ≈ 13 ms |
-| 40 | ≈ 17 ms |
-| 30 | ≈ 21 ms |
+| 40 | ≈ 18 ms |
+| 30 | ≈ 22 ms |
 
 La generación de fotogramas mejora la fluidez, **no la respuesta del mando**, que empeora un poco. Apple recomienda al menos 30 FPS antes de interpolar. Aquí se empezará con 50 o más, porque no hay vectores del juego.
 
@@ -148,6 +152,7 @@ La generación de fotogramas mejora la fluidez, **no la respuesta del mando**, q
 |---|---|
 | Un trabajo largo cuelga la GPU | Pasos cortos y de tamaño fijo; espera máxima de 5 s en la herramienta; primero se mide sin juego |
 | Lectura de memoria no mapeada | Los shaders propios recortan al borde. Los de AMD **leen fuera de la imagen** en los bordes y esperan un cero, como garantiza Direct3D; `fgtool` activa `robustImageAccess` cuando el controlador lo ofrece |
+| Esperas de más por el aviso `compute-no-scope` del controlador | Medir intervalos en la prueba B; ver [resultados](resultados.md) |
 | Mal ritmo: más FPS pero a tirones | Medir intervalos, no solo la media; parar si empeora |
 | Conflicto con antitrampas | No usar en juegos con antitrampas o en línea competitivos |
 | Bloqueo entre hilos en la cola | Primera versión de la capa sin interpolar, solo de paso |
