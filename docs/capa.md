@@ -1,6 +1,6 @@
 # Capa para juegos
 
-Se carga dentro de un juego de Vulkan y crea un fotograma entre cada dos. También puede limitarse a medir o copiar. **Está apagada de serie y todavía no se ha usado generando en Windows con la GPU de Apple.**
+Se carga dentro de un juego de Vulkan y crea un fotograma entre cada dos. También puede limitarse a medir o copiar. **Está apagada de serie y es experimental.**
 
 ## Estado
 
@@ -10,8 +10,9 @@ Se carga dentro de un juego de Vulkan y crea un fotograma entre cada dos. Tambi�
 | macOS con la GPU de Apple, programa de prueba | 59,5 FPS dibujados y 118,9 mostrados. Los intermedios quedan a medio camino |
 | macOS con validación de Khronos, incluida la sincronización | Sin errores. Un error puesto a propósito sí se detecta |
 | Windows en máquina virtual **sin GPU**, con programa x64 y capa ARM64EC | Funcionan el menú, la carga, el freno y los turnos. No dibuja, así que no dice nada de la imagen |
-| Windows con la GPU de Apple | **Sin probar** |
-| Mejora en un juego | **Sin medir** |
+| Windows con la GPU de Apple, programa de prueba | 59,5 FPS dibujados y 119,0 mostrados. Los intermedios quedan a medio camino |
+| PEAK en Windows, 15 minutos | De 54,3 a 53,8 FPS dibujados y 107,4 imágenes entregadas por segundo, sin cierres |
+| Calidad en un juego | **Sin comprobar** |
 
 La versión anterior, que solo copiaba, pasó una partida de PEAK de casi 7 minutos sin cierres ([resultados](resultados.md)).
 
@@ -39,7 +40,7 @@ No escribe en el registro ni toca el controlador o el juego. Para quitarla basta
 La pantalla enseña como mucho una imagen por refresco. A 120 Hz, generar obliga a dejar el juego en unos **60 FPS dibujados** para mostrar 120.
 
 - Si el juego ya pasa de 90 FPS, generar **empeora**: se dibuja menos y se responde más tarde. `auto` no genera en ese caso.
-- Si va entre 30 y 90 FPS, puede verse más fluido. Dibuja algo menos, porque generar también gasta GPU.
+- Si va entre 30 y 90 FPS, puede verse más fluido. Puede dibujar algo menos, porque generar también gasta GPU.
 - Por debajo de 90 Hz no compensa. `auto` no genera nunca.
 
 **Generar no hace que el juego responda antes.** Da fluidez, no rapidez.
@@ -83,7 +84,8 @@ Cada partida crea un archivo en `registros`, con una línea por segundo:
 | `imagen_max` | Espera máxima por una imagen libre para el intermedio |
 | `retraso_calculado_ms` | Tiempo estimado hasta que se ve el fotograma real |
 | `freno_ms` | Pausa añadida para no acumular imágenes |
-| `cortes` | Cambios de escena en los que no se mezcló |
+| `cortes` | Cambios de escena detectados |
+| `repetidos` | Generados que repiten un fotograma real, por un corte reciente. Se incluyen en `mostrados` |
 
 En este registro, `fps` son siempre los FPS **dibujados** por el juego.
 

@@ -1,6 +1,6 @@
 # Diseño
 
-Estado: interpolador medido en macOS y en Windows; capa que genera programada y probada en macOS, no en Windows con la GPU de Apple. Lo marcado como **[medido]** tiene datos en [resultados.md](resultados.md); lo marcado como **[estimado]** es un cálculo; el resto es diseño sin probar.
+Estado: interpolador medido en macOS y en Windows; capa que genera probada en una partida, con la calidad en juego sin comprobar. Lo marcado como **[medido]** tiene datos en [resultados.md](resultados.md); lo marcado como **[estimado]** es un cálculo; el resto es diseño sin probar.
 
 ## Objetivo
 
@@ -108,7 +108,7 @@ Los juegos x64 corren traducidos por Prism. La capa puede ser x64 o ARM64EC; la 
 ## Coste
 
 - A 1080p en Windows: **5,1 ms** por fotograma generado y 59 MiB con FSR 3; 3,3 ms y 28 MiB con el motor propio **[medido sin juego]**. En macOS son 4,3 y 2,8 ms.
-- La copia de cada fotograma añade unos **0,1 ms** de GPU **[medido en PEAK]**. Falta lo que cueste compartir la GPU con el juego mientras interpola.
+- La copia de cada fotograma añade unos **0,1 ms** de GPU **[medido en PEAK]**. Al generar en PEAK, cada fotograma tarda 0,24 ms más aunque la GPU trabaje 5,1 ms más **[medido]**: allí el límite no era la cantidad de trabajo de GPU.
 - La GPU es la misma que dibuja el juego, así que **los FPS renderizados bajan**.
 
 Ejemplo **[estimado]** para un juego limitado por la GPU con FSR 3 y el coste medido en Windows:

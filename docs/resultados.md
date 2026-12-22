@@ -36,6 +36,51 @@ A pesar de la palabra *refused*, **el trabajo no se rechaza**. Según el código
 
 Aquí no tiene efecto, porque no hay pantalla de por medio. **En la capa podría tenerlo:** cada fotograma generado podría esperar a la presentación sin necesidad. En la prueba B no crecieron las esperas, pero esa capa solo copia; falta comprobarlo con la interpolación.
 
+## Prueba C: generando en PEAK
+
+Dos partidas en Windows con un M3 Pro, el 22 de diciembre de 2026, a 1080p y con la pantalla a 120 Hz: una de 11 minutos **sin la capa** y otra de 15 en modo `prueba`, 10 segundos generando y 10 sin generar. Es la primera vez que Entreluz genera dentro de un juego.
+
+**Funciona y casi no frena el juego, pero la calidad en PEAK sigue sin comprobarse.**
+
+| En el mapa | Sin la capa | Capa sin generar | Generando |
+|---|---:|---:|---:|
+| FPS **dibujados** (mediana) | 54,4 | 54,3 | 53,8 |
+| Imágenes **entregadas** a la pantalla por segundo | 54,4 | 54,3 | **107,4** |
+| Intervalo entre fotogramas dibujados, p95 | — | 19,7 ms | 19,9 ms |
+| Retraso añadido, **calculado** | 0 | 0 | 13,6 ms |
+
+- **Entregadas no es lo mismo que vistas.** El contador del controlador da la misma cifra que la capa, pero nadie ha medido la pantalla.
+- **Coste:** 5,1 ms de GPU por fotograma generado. Dibuja un **1,3 % menos** (margen del 95 %: de 0,3 a 2,3 %), comparando 37 tramos con cada modo. En 73 cambios de turno, cada fotograma tarda 0,24 ms más (±0,22).
+- **Estabilidad:** salida normal, 4 intermedios omitidos en toda la partida y ningún reinicio de GPU registrado.
+- **Con el juego rápido empeora, como se esperaba:** en el menú y el aeropuerto pasó de 119 a 60 FPS dibujados para mostrar las mismas 119 imágenes.
+
+### El estado lento no depende de la cantidad de trabajo de GPU
+
+Añadir 5,1 ms de GPU a fotogramas de 18,3 ms solo los alarga 0,24 ms. Si PEAK estuviera limitado por la GPU, habría bajado a unos 43 FPS, que era la estimación previa. **Algo distinto fija esos 55 FPS**: el procesador, una espera o la frecuencia de la GPU. No se sabe cuál. Si se arregla, generar costará más FPS que ahora.
+
+### Las capturas no sirvieron
+
+Las seis capturas muestran un «generado» **idéntico** al fotograma real siguiente. No significa que toda la partida fuera así:
+
+- Se tomaron cada 20 segundos, igual que el ciclo de turnos, y **todas cayeron justo al reanudar**. FSR 3 comparaba con una imagen de 10 segundos antes, lo tomaba por un corte y repetía el fotograma real.
+- El fallo se reprodujo en macOS: 3 fotogramas repetidos en cada reanudación. En el mapa serían unos 110 de casi 20 000, un 0,6 % **[estimado]**.
+- En el resto no hay ninguna señal de repetición: el motor no detectó cortes en el mapa, y en el mismo Windows el programa de prueba obtuvo intermedios correctos.
+
+Está corregido: ya no repite al reanudar, el registro cuenta los fotogramas repetidos y las capturas se toman en marcha y más separadas. **Falta otra partida para ver la calidad real.**
+
+### Defectos esperables
+
+Cinco parejas de fotogramas de PEAK se interpolaron después en macOS con el mismo motor. No hay fotograma real con que compararlas, así que es una revisión a ojo, y ninguna es del mapa:
+
+- **Movimiento normal:** sin defectos llamativos.
+- **Giros rápidos:** los textos fijos se rompen, los bordes salen dentados y el lateral por el que entra imagen nueva se ensucia.
+
+Los datos están en `resultados/windows-peak-generacion.csv` y `resultados/windows-peak-sin-capa.csv`:
+
+```bash
+python3 herramientas/analizar-generacion.py resultados/windows-peak-generacion.csv --desde 160
+```
+
 ## Capa generando, en macOS
 
 Programa de prueba con una textura que se desplaza, en un M3 Pro y simulando una pantalla de 120 Hz. **No es un juego ni Windows.** Cada prueba dura 5 segundos.
@@ -64,7 +109,7 @@ Una partida de 6 minutos y 44 segundos en Windows, el 22 de diciembre de 2026, c
 | Copias omitidas | 0 de 17 572 | Sí |
 | Cierres y reinicios de GPU | 0 | Sí |
 | FPS copiando frente a sin copiar | Entre 0 y 2,5 % menos, con un margen que pasa del 3 % | Provisional |
-| FPS con la capa frente a sin ella | No hay partida sin la capa | **Sin medir** |
+| FPS con la capa frente a sin ella | 54,3 frente a 54,4 en el mapa, medido después en la [prueba C](#prueba-c-generando-en-peak) | Sí |
 
 ### Cuánto cuesta copiar
 

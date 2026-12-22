@@ -1,6 +1,6 @@
 # Plan de prueba en Windows
 
-**Prueba A: superada en ARM64 el 22 de diciembre de 2026** ([resultados](resultados.md)). **Superada también en x64**, con más variación. **Prueba B: cumplida en parte**; falta una partida sin la capa. **La C está preparada y sin hacer.**
+**Prueba A: superada en ARM64 el 22 de diciembre de 2026** ([resultados](resultados.md)). **Superada también en x64**, con más variación. **Prueba B: cumplida, con el coste de copiar provisional**; la partida sin la capa ya está hecha. **Prueba C: rendimiento y estabilidad bien; calidad sin comprobar.**
 
 Son tres pruebas y cada una decide si se pasa a la siguiente. Ninguna sustituye el controlador, cambia el registro ni toca la instalación del juego.
 
@@ -60,7 +60,7 @@ La partida se hizo en modo `alterna`, que copia 10 segundos sí y 10 no. La que 
 | Copias omitidas | Menos de un 1 % | Un 1 % o más |
 | Cierres y reinicios de GPU | 0 | 1 o más |
 
-Primera partida: comprobación, copias y estabilidad **bien**; coste de copiar **provisional**; comparación sin la capa **pendiente**. Detalles en [resultados](resultados.md).
+Primera partida: comprobación, copias y estabilidad **bien**; coste de copiar **provisional**. La comparación sin la capa se hizo con la prueba C: **bien**. Detalles en [resultados](resultados.md).
 
 La media de toda la partida no sirve para decidir, porque la escena cambia. También hay que mirar si `presentar_ms` o `adquirir_ms` crecen al copiar.
 
@@ -91,6 +91,17 @@ PEAK pasó dos tercios del tiempo en el mapa a unos 55 FPS y el resto a unos 135
 | Mostrados con el juego rápido | Al menos 110 | Menos |
 | Cierres y reinicios de GPU | 0 | 1 o más |
 | Imagen y retraso, a tu juicio | Mejor o igual que sin generar | Peor |
+
+Resultado de la primera partida ([detalles](resultados.md)):
+
+| Medida | Resultado | Decisión |
+|---|---|---|
+| Comprobación sin juego | Todo bien | Seguir |
+| Mostrados con el juego lento | 107,4 frente a 54,3 | Seguir |
+| Dibujados con el juego lento | Un 1,3 % menos | Seguir |
+| Mostrados con el juego rápido | 119 | Seguir |
+| Reinicios de GPU | 0 | Seguir |
+| Imagen y retraso | Las capturas no eran representativas | **Repetir** |
 
 Con el juego rápido se espera que generar **no** compense: baja de unos 120 FPS dibujados a unos 60. Para eso está el modo `auto`, que se prueba después si esta parte sale bien.
 

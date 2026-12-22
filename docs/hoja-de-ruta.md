@@ -24,12 +24,14 @@ Cada fase termina con una medida, no con una fecha.
 
 - [x] Capa de paso, sin interpolar, con registro y apagado ante errores
 - [x] Primera partida en un juego, sin cierres ni reinicios de GPU
-- [ ] Comparar con una partida sin la capa
+- [x] Comparar con una partida sin la capa
 - [ ] Turnos de 2 segundos en vez de 10, para medir con menos ruido
 - [x] Interpolación ×2 con ritmo regular y apagado ante errores, probada en macOS y en máquina virtual
 - [x] Modo automático, que solo genera cuando el juego va lento
-- [ ] Probarla en Windows con la GPU de Apple
-- [ ] Primera partida generando
+- [x] Probarla en Windows con la GPU de Apple
+- [x] Primera partida generando: casi el doble de imágenes con un 1 % menos de FPS dibujados
+- [ ] Comprobar la calidad en el mapa con capturas válidas
+- [ ] Proteger los textos fijos en los giros rápidos
 
 ## Fase 4: uso diario
 
