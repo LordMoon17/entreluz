@@ -1,0 +1,30 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  linux:
+    name: Linux, pruebas con Vulkan por CPU
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build glslang-tools libvulkan-dev mesa-vulkan-drivers
+      - run: cmake -B build -G Ninja && ninja -C build
+      - run: ctest --test-dir build --output-on-failure
+  windows-x64:
+    name: Windows x64, compilacion cruzada
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build glslang-tools libvulkan-dev g++-mingw-w64-x86-64-posix
+      - name: Separar las cabeceras de Vulkan de las del sistema
+        run: mkdir -p cab && cp -r /usr/include/vulkan /usr/include/vk_video cab/
+      - run: >
+          cmake -B build -G Ninja -DCMAKE_SYSTEM_NAME=Windows
+          -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-g++-posix -DVULKAN_CABECERAS=$PWD/cab
+      - run: ninja -C build

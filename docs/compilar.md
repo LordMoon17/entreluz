@@ -1,0 +1,60 @@
+# Compilar y usar `fgtool`
+
+## macOS
+
+```bash
+brew install cmake ninja glslang vulkan-headers vulkan-loader molten-vk
+```
+
+## Linux (Debian o Ubuntu)
+
+```bash
+sudo apt install cmake ninja-build g++ glslang-tools libvulkan-dev mesa-vulkan-drivers
+```
+
+## Compilar
+
+```bash
+cmake -B build -G Ninja
+```
+```bash
+ninja -C build
+```
+
+## Para Windows, desde macOS o Linux
+
+Con [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) en el `PATH`. `DESTINO` admite `x86_64`, `aarch64` y `arm64ec`. `VULKAN_CABECERAS` es la carpeta que contiene `vulkan/vulkan.h`.
+
+```bash
+cmake -B build-win -G Ninja -DCMAKE_TOOLCHAIN_FILE=windows.cmake -DDESTINO=aarch64 -DVULKAN_CABECERAS=/ruta/include
+```
+```bash
+ninja -C build-win
+```
+
+El resultado es un único `fgtool.exe` que no se instala.
+
+## Órdenes
+
+| Orden | Qué hace |
+|---|---|
+| `fgtool calidad` | PSNR y SSIM de cada escena frente al fotograma real |
+| `fgtool tiempos` | Coste de GPU por fotograma generado, en JSON |
+| `fgtool probar` | Pruebas automáticas; devuelve 77 si no hay Vulkan |
+| `fgtool probar-metricas` | Pruebas que no necesitan GPU |
+| `fgtool interpolar A.ppm B.ppm SALIDA.ppm [REAL.ppm]` | Interpola tus imágenes |
+| `fgtool dibujar ESCENA T SALIDA.ppm` | Guarda una escena en el instante `T` |
+
+Con ffmpeg se extraen fotogramas de un vídeo en el formato necesario:
+
+```bash
+ffmpeg -i video.mp4 -frames:v 3 f%d.ppm
+```
+
+## Validación de Vulkan
+
+```bash
+./build/fgtool probar --validacion
+```
+
+Necesita la capa de validación de Khronos. En macOS con Homebrew puede hacer falta `DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib`.
