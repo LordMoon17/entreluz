@@ -296,7 +296,7 @@ bool Fsr3::crear(VkPhysicalDevice fisico, VkDevice dispositivo, const TablaVk& v
     render_ = {dividir(w, a_.escala), dividir(h, a_.escala)};
     const uint32_t rw = render_.width, rh = render_.height;
 
-    for (auto& c : color_) c = nueva(w, h, f8, ent);
+    for (auto& c : color_) c = nueva(w, h, f8, ent | sal);
     salida_ = nueva(w, h, f8, alm | sal);
     // Flujo optico: tamanos y formatos de ffx_opticalflow.cpp
     corte_ = nueva(3, 1, u32, alm | ent | sal);

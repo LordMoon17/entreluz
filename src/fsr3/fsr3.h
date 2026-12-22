@@ -38,6 +38,7 @@ public:
     VkImage entrada(uint32_t h) const override { return imagenes_[color_[h]].imagen; }
     VkImage salida() const override { return imagenes_[salida_].imagen; }
     VkImage corte() const override { return imagenes_[corte_].imagen; }
+    uint32_t anchoCorte() const override { return 2; }
     bool leerCorte(const void* b, float& medida) const override;
     VkDeviceSize memoria() const override { return bytes_; }
 

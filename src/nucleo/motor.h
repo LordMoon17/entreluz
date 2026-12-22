@@ -15,6 +15,7 @@ public:
     virtual VkImage entrada(uint32_t hueco) const = 0;
     virtual VkImage salida() const = 0;
     virtual VkImage corte() const = 0;  // 8 bytes utiles; cada motor los interpreta
+    virtual uint32_t anchoCorte() const { return 1; }  // pixeles que hay que copiar
     virtual bool leerCorte(const void* ochoBytes, float& medida) const = 0;
     virtual VkDeviceSize memoria() const = 0;
     virtual void destruir() = 0;

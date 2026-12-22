@@ -1,146 +1,73 @@
-// Capa de Vulkan de Entreluz, etapa "de paso": se carga en el juego, mide el
-// ritmo de los fotogramas y, si se pide, copia cada uno. NO interpola.
+// Capa de Vulkan de Entreluz: se carga en el juego, mide el ritmo de los
+// fotogramas y, si se pide, copia cada uno o genera intermedios (generador.h).
 //
 // Regla principal: ante cualquier error, la llamada del juego pasa sin cambios
-// y la copia se apaga hasta que el juego cree otra cadena de imagenes.
+// y la copia o la generacion se apagan hasta que el juego cree otra cadena.
 //
 // Variables de entorno:
-//   ENTRELUZ_MODO      no | paso (por defecto) | copia | alterna (10 s si, 10 s no)
+//   ENTRELUZ_MODO      paso (por defecto)  solo mide
+//                      copia | alterna     copia siempre | 10 s si y 10 s no
+//                      auto                genera si el juego no llega por si solo
+//                      genera | prueba     genera siempre | 10 s si y 10 s no, con marca
+//                      no                  no hace nada
 //   ENTRELUZ_REGISTRO  archivo .tsv donde anotar una linea por segundo
-//   ENTRELUZ_TURNO_MS  duracion de cada tramo de "alterna"; 10000 por defecto
-#include <vulkan/vk_layer.h>
-#include <vulkan/vulkan.h>
+//   ENTRELUZ_TURNO_MS  duracion de cada tramo de "alterna" y "prueba"; 10000 por defecto
+//   ENTRELUZ_HZ        refresco de la pantalla; por defecto, el que diga Windows
+//   ENTRELUZ_MOTOR     fsr3 (por defecto) | entreluz
+//   ENTRELUZ_CAPTURAS  carpeta donde guardar algunos trios anterior-generado-actual
+#include "comun.h"
+#include "generador.h"
+#include "ritmo.h"
 
-#include <algorithm>
-#include <atomic>
-#include <chrono>
-#include <cstdarg>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <memory>
-#include <mutex>
-#include <shared_mutex>
-#include <string>
-#include <unordered_map>
-#include <vector>
 #ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
 #define EXPORTAR extern "C" __declspec(dllexport)
 #else
 #define EXPORTAR extern "C" __attribute__((visibility("default")))
 #endif
 
+using namespace capa;
+
 namespace {
 
-enum class Modo { No, Paso, Copia, Alterna };
-constexpr int64_t kSegundo = 1'000'000'000;
+enum class Modo { No, Paso, Copia, Alterna, Auto, Genera, Prueba };
 constexpr uint64_t kEsperaCopia = 5'000'000;    // 5 ms como mucho; si no, se omite
 constexpr uint32_t kCadaMuestra = 30;           // un fotograma de cada 30 se cronometra
 constexpr uint32_t kLado = 32;                  // muestra central de 32x32 pixeles
 
-int64_t ahora() {
-    return std::chrono::duration_cast<std::chrono::nanoseconds>(
-               std::chrono::steady_clock::now().time_since_epoch()).count();
-}
-
-// ---------------------------------------------------------------- registro
-
-std::mutex g_cerrojoRegistro;
-struct Archivo {
-    FILE* f = nullptr;
-    ~Archivo() { if (f) fclose(f); }
-} g_registro;
 std::atomic<Modo> g_modo{Modo::Paso};
 std::atomic<int64_t> g_turno{10 * kSegundo};  // duracion de cada tramo en "alterna"
 
-std::string entorno(const char* n) {
+constexpr const char* kModos[] = {"no", "paso", "copia", "alterna", "auto", "genera", "prueba"};
+const char* nombre(Modo m) { return kModos[(int)m]; }
+Modo leerModo(const std::string& n) {
+    for (int i = 0; i < 7; ++i) if (n == kModos[i]) return Modo(i);
+    return Modo::Paso;
+}
+bool genera(Modo m) { return m == Modo::Auto || m == Modo::Genera || m == Modo::Prueba; }
+
+double refresco() {
+    const double pedido = atof(entorno("ENTRELUZ_HZ").c_str());
+    if (pedido > 0) return pedido;
 #ifdef _WIN32
-    char b[512];
-    const DWORD k = GetEnvironmentVariableA(n, b, sizeof b);
-    return k && k < sizeof b ? std::string(b, k) : std::string();
+    DEVMODEW m{};
+    m.dmSize = sizeof m;
+    if (EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &m) && m.dmDisplayFrequency > 1) return m.dmDisplayFrequency;
+#endif
+    return 0;
+}
+
+// Sleep() de Windows redondea hasta 15 ms: hace falta un temporizador fino.
+void dormir(int64_t ns) {
+    if (ns <= 0) return;
+#ifdef _WIN32
+    thread_local HANDLE reloj = CreateWaitableTimerExW(nullptr, nullptr, 0x2 /* alta resolucion */, TIMER_ALL_ACCESS);
+    LARGE_INTEGER cuando;
+    cuando.QuadPart = -(ns / 100);
+    if (reloj && SetWaitableTimer(reloj, &cuando, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(reloj, 100);
 #else
-    const char* v = getenv(n);
-    return v ? v : "";
+    std::this_thread::sleep_for(std::chrono::nanoseconds(ns));
 #endif
 }
-
-void abrirRegistro() {
-    std::lock_guard l(g_cerrojoRegistro);
-    if (g_registro.f) return;
-#ifdef _WIN32
-    wchar_t b[1024];
-    const DWORD k = GetEnvironmentVariableW(L"ENTRELUZ_REGISTRO", b, 1024);
-    if (k && k < 1024) g_registro.f = _wfopen(b, L"ab");
-#else
-    const std::string r = entorno("ENTRELUZ_REGISTRO");
-    if (!r.empty()) g_registro.f = fopen(r.c_str(), "ab");
-#endif
-}
-
-void anotar(const char* formato, ...) {
-    std::lock_guard l(g_cerrojoRegistro);
-    if (!g_registro.f) return;
-    va_list a;
-    va_start(a, formato);
-    vfprintf(g_registro.f, formato, a);
-    va_end(a);
-    fputc('\n', g_registro.f);
-    fflush(g_registro.f);
-}
-
-const char* nombre(Modo m) {
-    return m == Modo::No ? "no" : m == Modo::Paso ? "paso" : m == Modo::Copia ? "copia" : "alterna";
-}
-
-// ---------------------------------------------------------------- tablas
-
-// La primera palabra de cada objeto despachable identifica su instancia o dispositivo.
-template <class T> void* clave(T h) { return *reinterpret_cast<void**>(h); }
-
-struct Instancia {
-    VkInstance h = VK_NULL_HANDLE;
-    PFN_vkGetInstanceProcAddr gipa = nullptr;
-    PFN_vkDestroyInstance destruir = nullptr;
-    PFN_vkGetPhysicalDeviceProperties propiedades = nullptr;
-    PFN_vkGetPhysicalDeviceMemoryProperties memoria = nullptr;
-    PFN_vkGetPhysicalDeviceQueueFamilyProperties familias = nullptr;
-    PFN_vkGetPhysicalDeviceSurfaceCapabilitiesKHR superficie = nullptr;
-};
-
-#define FUNCIONES(X)                                                                              \
-    X(DestroyDevice) X(GetDeviceQueue) X(CreateSwapchainKHR) X(DestroySwapchainKHR)               \
-    X(GetSwapchainImagesKHR) X(QueuePresentKHR) X(AcquireNextImageKHR)                            \
-    X(QueueSubmit) X(CreateImage) X(DestroyImage) X(GetImageMemoryRequirements)                   \
-    X(BindImageMemory) X(AllocateMemory) X(FreeMemory) X(MapMemory) X(CreateBuffer)               \
-    X(DestroyBuffer) X(GetBufferMemoryRequirements) X(BindBufferMemory) X(CreateCommandPool)      \
-    X(DestroyCommandPool) X(AllocateCommandBuffers) X(BeginCommandBuffer) X(EndCommandBuffer)     \
-    X(CmdPipelineBarrier) X(CmdCopyImage) X(CmdCopyImageToBuffer) X(CmdResetQueryPool)            \
-    X(CmdWriteTimestamp) X(CreateQueryPool) X(DestroyQueryPool) X(GetQueryPoolResults)            \
-    X(CreateFence) X(DestroyFence) X(ResetFences) X(WaitForFences) X(CreateSemaphore)             \
-    X(DestroySemaphore)
-
-struct Dispositivo {
-    VkDevice h = VK_NULL_HANDLE;
-    VkPhysicalDevice fisico = VK_NULL_HANDLE;
-    std::shared_ptr<Instancia> ins;
-    PFN_vkGetDeviceProcAddr gdpa = nullptr;
-    PFN_vkSetDeviceLoaderData datosCargador = nullptr;
-    PFN_vkGetDeviceQueue2 GetDeviceQueue2 = nullptr;
-    PFN_vkAcquireNextImage2KHR AcquireNextImage2KHR = nullptr;
-#define X(n) PFN_vk##n n = nullptr;
-    FUNCIONES(X)
-#undef X
-    VkPhysicalDeviceMemoryProperties memoria{};
-    std::vector<VkQueueFamilyProperties> familias;
-    float periodo = 0;
-    bool completo = false;  // estan todas las funciones que usa la copia
-    std::shared_mutex cerrojo;
-    std::unordered_map<VkQueue, uint32_t> colas;
-    std::vector<VkSemaphore> pendientes;  // se liberan con el dispositivo
-};
 
 struct Imagen {
     VkImage h = VK_NULL_HANDLE;
@@ -176,7 +103,13 @@ struct Cadena {
     double gpuTotal = 0;
     int color[3] = {-1, -1, -1};
     bool turnoCopia = true;
-    // Toda la cadena: [0] sin copia, [1] con copia. Casillas de 0,1 ms.
+    // Generacion
+    std::unique_ptr<Generador> gen;
+    Ritmo ritmo;
+    int64_t esperaTotal = 0;
+    double retrasoTotal = 0;
+    uint64_t generados = 0;
+    // Toda la cadena: [0] sin copiar ni generar, [1] haciendolo. Casillas de 0,1 ms.
     std::vector<uint32_t> histograma[2];
     uint64_t fotogramas[2]{}, totalOmitidas = 0;
     double duracion[2]{};
@@ -198,12 +131,6 @@ template <class M, class K> typename M::mapped_type buscar(const M& m, K k) {
 void apagarCopia(Cadena& c, const char* motivo, VkResult r) {
     if (c.copiar) anotar("# copia apagada: %s (%d)", motivo, (int)r);
     c.copiar = false;
-}
-
-bool tipoMemoria(const Dispositivo& d, uint32_t bits, VkMemoryPropertyFlags p, uint32_t& salida) {
-    for (uint32_t i = 0; i < d.memoria.memoryTypeCount; ++i)
-        if ((bits >> i & 1) && (d.memoria.memoryTypes[i].propertyFlags & p) == p) { salida = i; return true; }
-    return false;
 }
 
 // Devuelve el primer error. Lo que quede creado lo libera liberar().
@@ -314,11 +241,6 @@ void liberar(Cadena& c) {
     c.im.clear();
 }
 
-bool ochoBits(VkFormat f) {
-    return f == VK_FORMAT_B8G8R8A8_UNORM || f == VK_FORMAT_B8G8R8A8_SRGB || f == VK_FORMAT_R8G8B8A8_UNORM ||
-           f == VK_FORMAT_R8G8B8A8_SRGB;
-}
-
 void recogerMedida(Cadena& c, uint32_t i) {
     Dispositivo& d = *c.d;
     uint64_t t[2]{};
@@ -335,18 +257,6 @@ void recogerMedida(Cadena& c, uint32_t i) {
         const bool bgr = c.formato == VK_FORMAT_B8G8R8A8_UNORM || c.formato == VK_FORMAT_B8G8R8A8_SRGB;
         for (int e = 0; e < 3; ++e) c.color[e] = (int)(s[bgr ? 2 - e : e] / (kLado * kLado));
     }
-}
-
-VkImageMemoryBarrier barrera(VkImage im, VkAccessFlags a, VkAccessFlags b, VkImageLayout de, VkImageLayout a2) {
-    VkImageMemoryBarrier x{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
-    x.srcAccessMask = a;
-    x.dstAccessMask = b;
-    x.oldLayout = de;
-    x.newLayout = a2;
-    x.srcQueueFamilyIndex = x.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    x.image = im;
-    x.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-    return x;
 }
 
 // Copia la imagen antes de presentarla. Devuelve el semaforo que debe esperar la
@@ -467,11 +377,19 @@ void cerrarSegundo(Cadena& c, int64_t t) {
     const float p50 = percentil(c.intervalos, 0.5), p95 = percentil(c.intervalos, 0.95);
     char color[8] = "-";
     if (c.color[0] >= 0) snprintf(color, sizeof color, "%02x%02x%02x", c.color[0] & 255, c.color[1] & 255, c.color[2] & 255);
-    anotar("%.1f\t%.1f\t%.2f\t%.2f\t%.1f\t%.3f\t%.3f\t%.3f\t%.2f\t%.3f\t%.2f\t%u\t%u\t%.3f\t%s",
+    MedidasGenerador g;
+    if (c.gen) g = c.gen->tomar();
+    c.omitidas += g.omitidos;
+    c.generados += g.generados;
+    if (g.color[0] >= 0) snprintf(color, sizeof color, "%02x%02x%02x", g.color[0] & 255, g.color[1] & 255, g.color[2] & 255);
+    anotar("%.1f\t%.1f\t%.2f\t%.2f\t%.1f\t%.3f\t%.3f\t%.3f\t%.2f\t%.3f\t%.2f\t%u\t%u\t%.3f\t%s\t%u\t%.1f\t%.3f\t%.2f\t%.2f\t%.2f\t%u",
            (double)(t - c.inicio) / 1e9, (double)c.intervalos.size() / seg, p50, p95, peor, (double)c.capaTotal / 1e6 / n,
            (double)c.capaMax / 1e6, (double)c.adquirirTotal.exchange(0) / 1e6 / n, (double)c.adquirirMax.exchange(0) / 1e6,
            (double)c.presentarTotal / 1e6 / n, (double)c.presentarMax / 1e6, c.copias, c.omitidas,
-           c.gpuNum ? c.gpuTotal / c.gpuNum : 0.0, color);
+           c.gpuNum ? c.gpuTotal / c.gpuNum : 0.0, color, g.generados, (double)(c.intervalos.size() + g.generados) / seg,
+           g.muestras ? g.gpu / g.muestras : 0.0, (double)g.imagenMax / 1e6, c.retrasoTotal / n, (double)c.esperaTotal / 1e6 / n, g.cortes);
+    c.esperaTotal = 0;
+    c.retrasoTotal = 0;
     c.totalOmitidas += c.omitidas;
     c.intervalos.clear();
     c.capaTotal = c.capaMax = c.presentarTotal = c.presentarMax = 0;
@@ -489,7 +407,7 @@ void medir(Cadena& c, int64_t t0, int64_t capa, int64_t presentar) {
     const float ms = (float)((double)(t0 - c.anterior) / 1e6);
     c.anterior = t0;
     c.intervalos.push_back(ms);
-    const int k = c.copiar && c.turnoCopia;
+    const int k = c.gen ? c.gen->ultimoGenerado() : c.copiar && c.turnoCopia;
     c.histograma[k][std::min<size_t>((size_t)(ms * 10), c.histograma[k].size() - 1)]++;
     c.fotogramas[k]++;
     c.duracion[k] += ms;
@@ -504,10 +422,15 @@ void resumen(Cadena& c) {
     for (int k = 0; k < 2; ++k)
         if (c.fotogramas[k])
             anotar("# total %s: %llu fotogramas, %.1f FPS de media, intervalo p50 %.1f ms, p95 %.1f ms, p99 %.1f ms",
-                   k ? "con copia" : "sin copia", (unsigned long long)c.fotogramas[k],
+                   c.gen ? (k ? "generando (FPS dibujados)" : "sin generar") : k ? "con copia" : "sin copia", (unsigned long long)c.fotogramas[k],
                    1000.0 * (double)c.fotogramas[k] / c.duracion[k], percentil(c.histograma[k], c.fotogramas[k], .5),
                    percentil(c.histograma[k], c.fotogramas[k], .95), percentil(c.histograma[k], c.fotogramas[k], .99));
-    anotar("# cadena cerrada; copias omitidas %llu", (unsigned long long)(c.totalOmitidas + c.omitidas));
+    if (c.gen) {
+        const MedidasGenerador g = c.gen->tomar();
+        anotar("# fotogramas generados %llu", (unsigned long long)(c.generados + g.generados));
+        c.omitidas += g.omitidos;
+    }
+    anotar("# cadena cerrada; %s %llu", c.gen ? "intermedios omitidos" : "copias omitidas", (unsigned long long)(c.totalOmitidas + c.omitidas));
 }
 
 // ---------------------------------------------------------------- funciones interceptadas
@@ -527,11 +450,22 @@ VKAPI_ATTR VkResult VKAPI_CALL crearInstancia(const VkInstanceCreateInfo* ci, co
     const auto crear = (PFN_vkCreateInstance)gipa(VK_NULL_HANDLE, "vkCreateInstance");
     if (!crear) return VK_ERROR_INITIALIZATION_FAILED;
     e->u.pLayerInfo = e->u.pLayerInfo->pNext;
-    const VkResult r = crear(ci, a, salida);
+    g_modo = leerModo(entorno("ENTRELUZ_MODO"));
+    // Los shaders de generar piden Vulkan 1.1. Si el juego pide 1.0, se sube solo el numero.
+    VkInstanceCreateInfo otro = *ci;
+    VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
+    if (ci->pApplicationInfo) app = *ci->pApplicationInfo;
+    const bool subir = genera(g_modo) && app.apiVersion < VK_API_VERSION_1_1;
+    if (subir) app.apiVersion = VK_API_VERSION_1_1, otro.pApplicationInfo = &app;
+    auto* const enlace = e->u.pLayerInfo;
+    VkResult r = crear(subir ? &otro : ci, a, salida);
+    const bool uno = !subir || r == VK_SUCCESS;
+    if (!uno) {
+        e->u.pLayerInfo = enlace;  // las capas siguientes avanzan este puntero
+        r = crear(ci, a, salida);
+    }
     if (r != VK_SUCCESS) return r;
 
-    const std::string m = entorno("ENTRELUZ_MODO");
-    g_modo = m == "no" ? Modo::No : m == "copia" ? Modo::Copia : m == "alterna" ? Modo::Alterna : Modo::Paso;
     const int turno = atoi(entorno("ENTRELUZ_TURNO_MS").c_str());
     g_turno = turno > 0 ? turno * 1'000'000ll : 10 * kSegundo;
     auto i = std::make_shared<Instancia>();
@@ -541,6 +475,11 @@ VKAPI_ATTR VkResult VKAPI_CALL crearInstancia(const VkInstanceCreateInfo* ci, co
     i->propiedades = (PFN_vkGetPhysicalDeviceProperties)gipa(*salida, "vkGetPhysicalDeviceProperties");
     i->memoria = (PFN_vkGetPhysicalDeviceMemoryProperties)gipa(*salida, "vkGetPhysicalDeviceMemoryProperties");
     i->familias = (PFN_vkGetPhysicalDeviceQueueFamilyProperties)gipa(*salida, "vkGetPhysicalDeviceQueueFamilyProperties");
+    if (uno) {
+        i->propiedades2 = (PFN_vkGetPhysicalDeviceProperties2)gipa(*salida, "vkGetPhysicalDeviceProperties2");
+        i->funciones2 = (PFN_vkGetPhysicalDeviceFeatures2)gipa(*salida, "vkGetPhysicalDeviceFeatures2");
+        i->extensiones = (PFN_vkEnumerateDeviceExtensionProperties)gipa(*salida, "vkEnumerateDeviceExtensionProperties");
+    }
     i->superficie = (PFN_vkGetPhysicalDeviceSurfaceCapabilitiesKHR)gipa(*salida, "vkGetPhysicalDeviceSurfaceCapabilitiesKHR");
     std::unique_lock l(g_cerrojo);
     g_instancias[clave(*salida)] = std::move(i);
@@ -560,6 +499,87 @@ VKAPI_ATTR void VKAPI_CALL destruirInstancia(VkInstance h, const VkAllocationCal
     i->destruir(h, a);
 }
 
+// Pide al crear el dispositivo lo que necesitan los motores, sin quitar nada de lo
+// que pide el juego. Al destruirse deja sus estructuras como estaban.
+class Peticion {
+public:
+    Peticion(const Instancia& ins, VkPhysicalDevice f, const VkDeviceCreateInfo& ci) : info(ci) {
+        if (!ins.propiedades2 || !ins.funciones2 || !ins.extensiones) return;
+        VkPhysicalDeviceSubgroupProperties sg{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES};
+        VkPhysicalDeviceProperties2 p{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &sg};
+        ins.propiedades2(f, &p);
+        if (p.properties.apiVersion < VK_API_VERSION_1_1) return;
+        uint32_t n = 0;
+        ins.extensiones(f, nullptr, &n, nullptr);
+        std::vector<VkExtensionProperties> hay(n);
+        ins.extensiones(f, nullptr, &n, hay.data());
+        bool extension = false;
+        for (auto& e : hay) extension |= !strcmp(e.extensionName, VK_EXT_IMAGE_ROBUSTNESS_EXTENSION_NAME);
+        VkPhysicalDeviceImageRobustnessFeaturesEXT ir{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_ROBUSTNESS_FEATURES_EXT};
+        VkPhysicalDeviceFeatures2 t{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, extension ? &ir : nullptr};
+        ins.funciones2(f, &t);
+        if (!t.features.shaderStorageImageExtendedFormats) return;
+        const VkSubgroupFeatureFlags ops = VK_SUBGROUP_FEATURE_BASIC_BIT | VK_SUBGROUP_FEATURE_ARITHMETIC_BIT | VK_SUBGROUP_FEATURE_QUAD_BIT;
+        propio = true;
+        subgrupo = sg.subgroupSize;
+        fsr3 = extension && ir.robustImageAccess && t.features.shaderStorageImageReadWithoutFormat &&
+               t.features.shaderStorageImageWriteWithoutFormat && (sg.supportedOperations & ops) == ops &&
+               (subgrupo == 32 || subgrupo == 64);
+
+        VkPhysicalDeviceFeatures* suyas = nullptr;
+        bool robustezPedida = false;
+        for (auto* i = static_cast<const VkBaseInStructure*>(ci.pNext); i; i = i->pNext) {
+            if (i->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2)
+                suyas = &const_cast<VkPhysicalDeviceFeatures2*>(reinterpret_cast<const VkPhysicalDeviceFeatures2*>(i))->features;
+            // Quien ya controla esta funcion es el juego: no se puede repetir la estructura.
+            if (i->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES) {
+                robustezPedida = true;
+                fsr3 &= reinterpret_cast<const VkPhysicalDeviceVulkan13Features*>(i)->robustImageAccess == VK_TRUE;
+            }
+            if (i->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_ROBUSTNESS_FEATURES_EXT) {
+                robustezPedida = true;
+                fsr3 &= reinterpret_cast<const VkPhysicalDeviceImageRobustnessFeaturesEXT*>(i)->robustImageAccess == VK_TRUE;
+            }
+        }
+        if (suyas) {
+            cambiadas_ = suyas;
+            antes_ = *suyas;
+            ampliar(*suyas);
+        } else {
+            if (ci.pEnabledFeatures) mias_ = *ci.pEnabledFeatures;
+            ampliar(mias_);
+            info.pEnabledFeatures = &mias_;
+        }
+        if (fsr3 && !robustezPedida) {
+            nombres_.assign(ci.ppEnabledExtensionNames, ci.ppEnabledExtensionNames + ci.enabledExtensionCount);
+            bool esta = false;
+            for (auto* e : nombres_) esta |= !strcmp(e, VK_EXT_IMAGE_ROBUSTNESS_EXTENSION_NAME);
+            if (!esta) nombres_.push_back(VK_EXT_IMAGE_ROBUSTNESS_EXTENSION_NAME);
+            info.enabledExtensionCount = (uint32_t)nombres_.size();
+            info.ppEnabledExtensionNames = nombres_.data();
+            robustez_.robustImageAccess = VK_TRUE;
+            robustez_.pNext = const_cast<void*>(ci.pNext);
+            info.pNext = &robustez_;
+        }
+    }
+    void deshacer() { if (cambiadas_) *cambiadas_ = antes_, cambiadas_ = nullptr; }
+    ~Peticion() { deshacer(); }
+    Peticion(const Peticion&) = delete;
+
+    VkDeviceCreateInfo info;
+    bool fsr3 = false, propio = false;
+    uint32_t subgrupo = 0;
+
+private:
+    void ampliar(VkPhysicalDeviceFeatures& f) const {
+        f.shaderStorageImageExtendedFormats = VK_TRUE;
+        if (fsr3) f.shaderStorageImageReadWithoutFormat = f.shaderStorageImageWriteWithoutFormat = VK_TRUE;
+    }
+    VkPhysicalDeviceFeatures *cambiadas_ = nullptr, antes_{}, mias_{};
+    VkPhysicalDeviceImageRobustnessFeaturesEXT robustez_{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_ROBUSTNESS_FEATURES_EXT};
+    std::vector<const char*> nombres_;
+};
+
 VKAPI_ATTR VkResult VKAPI_CALL crearDispositivo(VkPhysicalDevice f, const VkDeviceCreateInfo* ci,
                                                 const VkAllocationCallbacks* a, VkDevice* salida) {
     auto ins = buscar(g_instancias, clave(f));
@@ -574,10 +594,20 @@ VKAPI_ATTR VkResult VKAPI_CALL crearDispositivo(VkPhysicalDevice f, const VkDevi
                                                          VK_LOADER_DATA_CALLBACK);
     const auto poner = datos ? datos->u.pfnSetDeviceLoaderData : nullptr;
     e->u.pLayerInfo = e->u.pLayerInfo->pNext;
-    const VkResult r = crear(f, ci, a, salida);
+    auto* const enlace = e->u.pLayerInfo;
+    auto d = std::make_shared<Dispositivo>();
+    VkResult r = VK_ERROR_FEATURE_NOT_PRESENT;
+    if (genera(g_modo)) {
+        Peticion p(*ins, f, *ci);
+        if (p.propio) r = crear(f, &p.info, a, salida);
+        if (r == VK_SUCCESS) d->puedeFsr3 = p.fsr3, d->puedePropio = p.propio, d->subgrupo = p.subgrupo;
+    }
+    if (r != VK_SUCCESS) {
+        e->u.pLayerInfo = enlace;  // las capas siguientes avanzan este puntero
+        r = crear(f, ci, a, salida);
+    }
     if (r != VK_SUCCESS) return r;
 
-    auto d = std::make_shared<Dispositivo>();
     d->h = *salida;
     d->fisico = f;
     d->ins = ins;
@@ -601,9 +631,10 @@ VKAPI_ATTR VkResult VKAPI_CALL crearDispositivo(VkPhysicalDevice f, const VkDevi
     d->periodo = p.limits.timestampPeriod;
     if (g_modo != Modo::No && d->QueuePresentKHR) {
         abrirRegistro();
-        anotar("# Entreluz, capa de paso 1; modo %s; GPU %s; controlador %u.%u.%u", nombre(g_modo), p.deviceName,
+        anotar("# Entreluz, capa 2; modo %s; GPU %s; controlador %u.%u.%u", nombre(g_modo), p.deviceName,
                VK_VERSION_MAJOR(p.driverVersion), VK_VERSION_MINOR(p.driverVersion), VK_VERSION_PATCH(p.driverVersion));
     }
+    if (genera(g_modo) && !d->puedePropio) anotar("# generacion apagada: esta GPU o este juego no la permiten");
     std::unique_lock l(g_cerrojo);
     g_dispositivos[clave(*salida)] = std::move(d);
     return r;
@@ -640,6 +671,13 @@ VKAPI_ATTR void VKAPI_CALL pedirCola2(VkDevice h, const VkDeviceQueueInfo2* i, V
     recordarCola(h, *q, i->queueFamilyIndex);
 }
 
+// El juego ha pedido poder cambiar de modo de presentacion sobre la marcha.
+bool modosVariables(const void* p) {
+    for (auto* i = static_cast<const VkBaseInStructure*>(p); i; i = i->pNext)
+        if (i->sType == VK_STRUCTURE_TYPE_SWAPCHAIN_PRESENT_MODES_CREATE_INFO_EXT) return true;
+    return false;
+}
+
 // Si el juego ya no puede cambiar el uso por "imageUsage", no se toca.
 bool usoAmpliado(const void* p) {
 #ifdef VK_KHR_extended_flags
@@ -669,7 +707,31 @@ VKAPI_ATTR VkResult VKAPI_CALL crearCadena(VkDevice h, const VkSwapchainCreateIn
             copiar = true;
         } else anotar("# copia apagada: esta cadena no la permite");
     }
+    std::unique_ptr<Generador> gen;
+    if (genera(modo) && d->puedePropio) try {
+        constexpr VkImageUsageFlags uso = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        VkSurfaceCapabilitiesKHR cap{};
+        const bool sirve = d->ins->superficie && !usoAmpliado(ci->pNext) && !modosVariables(ci->pNext) &&
+                           !(ci->flags & VK_SWAPCHAIN_CREATE_PROTECTED_BIT_KHR) && ci->imageArrayLayers == 1 &&
+                           ci->presentMode != VK_PRESENT_MODE_SHARED_DEMAND_REFRESH_KHR &&
+                           ci->presentMode != VK_PRESENT_MODE_SHARED_CONTINUOUS_REFRESH_KHR &&
+                           d->ins->superficie(d->fisico, ci->surface, &cap) == VK_SUCCESS &&
+                           (cap.supportedUsageFlags & uso) == uso &&
+                           (!cap.maxImageCount || cap.maxImageCount >= 3);
+        if (sirve) gen = Generador::crear(d, ci->imageExtent, ci->imageFormat);
+        if (gen) {
+            otro.imageUsage |= uso;
+            otro.minImageCount = std::max(3u, ci->minImageCount + Generador::kImagenesExtra);
+            if (cap.maxImageCount) otro.minImageCount = std::max(ci->minImageCount, std::min(otro.minImageCount, cap.maxImageCount));
+            otro.presentMode = VK_PRESENT_MODE_FIFO_KHR;
+        } else anotar("# generacion apagada: %s", sirve ? "no se pudo crear el motor" : "esta cadena no la permite");
+    } catch (...) { gen.reset(); otro = *ci; }
     VkResult r = d->CreateSwapchainKHR(h, &otro, a, salida);
+    if (r != VK_SUCCESS && gen) {
+        anotar("# generacion apagada: el controlador rechazo la cadena (%d); se repite la original", (int)r);
+        gen.reset();
+        r = d->CreateSwapchainKHR(h, ci, a, salida);
+    }
     if (r != VK_SUCCESS && copiar && otro.imageUsage != ci->imageUsage) {
         anotar("# copia apagada: el controlador rechazo el permiso de copia (%d); se repite sin el", (int)r);
         copiar = false;
@@ -687,11 +749,16 @@ VKAPI_ATTR VkResult VKAPI_CALL crearCadena(VkDevice h, const VkSwapchainCreateIn
         c->copiar = copiar;
         if (copiar)
             if (const VkResult e = preparar(*c); e != VK_SUCCESS) apagarCopia(*c, "faltan recursos", e);
-        anotar("# cadena %ux%u formato %d presentacion %d minimo %u copia %s", ci->imageExtent.width,
+        if (gen && gen->conectar(*salida)) {
+            c->ritmo = Ritmo(modo == Modo::Auto ? Ritmo::Auto : modo == Modo::Prueba ? Ritmo::Turnos : Ritmo::Siempre, refresco(), g_turno);
+            c->gen = std::move(gen);
+        }
+        anotar("# cadena %ux%u formato %d presentacion %d minimo %u copia %s generacion %s pantalla %.0f Hz", ci->imageExtent.width,
                ci->imageExtent.height, (int)ci->imageFormat, (int)ci->presentMode, ci->minImageCount,
-               c->copiar ? "si" : "no");
+               c->copiar ? "si" : "no", c->gen ? c->gen->motor() : "no", c->ritmo.hz());
         anotar("segundo\tfps\tp50_ms\tp95_ms\tpeor_ms\tcapa_ms\tcapa_max\tadquirir_ms\tadquirir_max\tpresentar_ms\t"
-               "presentar_max\tcopias\tomitidas\tcopia_gpu_ms\tcolor");
+               "presentar_max\tcopias\tomitidas\tcopia_gpu_ms\tcolor\tgenerados\tmostrados\tgenerar_gpu_ms\timagen_max\t"
+               "retraso_calculado_ms\tfreno_ms\tcortes");
         std::unique_lock l(g_cerrojo);
         g_cadenas[*salida] = std::move(c);
     } catch (...) { anotar("# sin memoria: esta cadena pasa sin medir"); }
@@ -705,7 +772,7 @@ VKAPI_ATTR void VKAPI_CALL destruirCadena(VkDevice h, VkSwapchainKHR s, const Vk
         std::unique_lock l(g_cerrojo);
         if (auto k = g_cadenas.find(s); k != g_cadenas.end()) { c = k->second; g_cadenas.erase(k); }
     }
-    if (c) { resumen(*c); liberar(*c); }
+    if (c) { resumen(*c); c->gen.reset(); liberar(*c); }
     d->DestroySwapchainKHR(h, s, a);
 }
 
@@ -747,6 +814,14 @@ VKAPI_ATTR VkResult VKAPI_CALL presentar(VkQueue q, const VkPresentInfoKHR* p) {
             catch (...) { apagarCopia(*c, "sin memoria", VK_ERROR_OUT_OF_HOST_MEMORY); }
         }
     }
+    bool generar = false;
+    if (c && c->gen) {
+        generar = c->ritmo.decidir(t0);
+        if (generar) {
+            try { lista = c->gen->fotograma(q, *p, g_modo == Modo::Prueba, t0); }
+            catch (...) { c->gen->abandonar(); }
+        } else c->gen->pausar();
+    }
     if (lista) {
         otro.waitSemaphoreCount = 1;
         otro.pWaitSemaphores = &lista;
@@ -756,6 +831,15 @@ VKAPI_ATTR VkResult VKAPI_CALL presentar(VkQueue q, const VkPresentInfoKHR* p) {
     const int64_t t2 = ahora();
     if (c) {
         try { medir(*c, t0, t1 - t0, t2 - t1); } catch (...) {}
+        if (c->gen && c->gen->activo()) {
+            // Instante calculado en que se ve el fotograma real, contando la generacion y la cola.
+            const int64_t listo = t2 + (generar ? (int64_t)(c->gen->gpuMedia() * 1e6) : 0);
+            if (c->gen->ultimoGenerado()) c->ritmo.enPantalla(listo);
+            c->retrasoTotal += (double)(c->ritmo.enPantalla(listo) - t0) / 1e6;
+            const int64_t freno = c->ritmo.espera(ahora());
+            c->esperaTotal += freno;
+            dormir(freno);
+        }
         if (r < 0) anotar("# presentar devolvio %d", (int)r);
     }
     return r;

@@ -275,7 +275,7 @@ bool Gpu::interpolar(const Imagen& a, const Imagen& b, Imagen& salida, bool* cor
     VkMemoryBarrier mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT};
     f_->CmdPipelineBarrier(cmd_, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &mb, 0, nullptr, 0, nullptr);
     f_->CmdCopyImageToBuffer(cmd_, motor->salida(), VK_IMAGE_LAYOUT_GENERAL, bufer_, 1, &c);
-    VkBufferImageCopy c1{2 * bytes, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {motor == &fsr3_ ? 2u : 1u, 1, 1}};
+    VkBufferImageCopy c1{2 * bytes, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {motor->anchoCorte(), 1, 1}};
     f_->CmdCopyImageToBuffer(cmd_, motor->corte(), VK_IMAGE_LAYOUT_GENERAL, bufer_, 1, &c1);
     VkMemoryBarrier hb{VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_HOST_READ_BIT};
     f_->CmdPipelineBarrier(cmd_, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &hb, 0, nullptr, 0, nullptr);

@@ -183,7 +183,7 @@ bool Interpolador::crear(VkPhysicalDevice fisico, VkDevice dispositivo, const Ta
     const VkFormat f8 = VK_FORMAT_R8G8B8A8_UNORM, fL = VK_FORMAT_R16_SFLOAT, fV = VK_FORMAT_R16G16B16A16_SFLOAT;
     const VkImageUsageFlags alm = VK_IMAGE_USAGE_STORAGE_BIT, sal = VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     const VkExtent2D total{ajustes.ancho, ajustes.alto};
-    for (auto& c : color_) c = nueva(total.width, total.height, f8, VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+    for (auto& c : color_) c = nueva(total.width, total.height, f8, VK_IMAGE_USAGE_TRANSFER_DST_BIT | sal);
     salida_ = nueva(total.width, total.height, f8, alm | sal);
     corte_ = nueva(1, 1, fV, alm | sal);
 

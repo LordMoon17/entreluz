@@ -81,9 +81,10 @@ if(MINGW)
   target_link_options(fgtool PRIVATE -static)
 endif()
 
-# Capa de Vulkan. En esta etapa solo mide y copia; no enlaza el interpolador.
-add_library(capa MODULE src/capa/capa.cpp)
+# Capa de Vulkan: mide, copia o genera fotogramas dentro del juego.
+add_library(capa MODULE src/capa/capa.cpp src/capa/generador.cpp)
 target_include_directories(capa SYSTEM PRIVATE ${VULKAN_CABECERAS})
+target_link_libraries(capa PRIVATE nucleo Threads::Threads)
 set_target_properties(capa PROPERTIES OUTPUT_NAME entreluz_capa PREFIX "" SUFFIX ${CMAKE_SHARED_LIBRARY_SUFFIX}
                       CXX_VISIBILITY_PRESET hidden)
 if(WIN32)
@@ -110,10 +111,11 @@ endif()
 
 enable_testing()
 add_test(NAME capa-simulada COMMAND prueba_capa simulada $<TARGET_FILE:capa>)
-foreach(m paso copia alterna)
+set_tests_properties(capa-simulada PROPERTIES TIMEOUT 120)
+foreach(m paso copia alterna auto genera prueba)
   add_test(NAME capa-real-${m} COMMAND prueba_capa real ${CMAKE_CURRENT_BINARY_DIR}/capa-${m}.tsv)
   set_tests_properties(capa-real-${m} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120 ENVIRONMENT
-    "VK_ADD_LAYER_PATH=${CMAKE_CURRENT_BINARY_DIR};VK_INSTANCE_LAYERS=VK_LAYER_ENTRELUZ_fotogramas;ENTRELUZ_MODO=${m};ENTRELUZ_TURNO_MS=500;ENTRELUZ_REGISTRO=${CMAKE_CURRENT_BINARY_DIR}/capa-${m}.tsv")
+    "VK_ADD_LAYER_PATH=${CMAKE_CURRENT_BINARY_DIR};VK_INSTANCE_LAYERS=VK_LAYER_ENTRELUZ_fotogramas;ENTRELUZ_MODO=${m};ENTRELUZ_TURNO_MS=$<IF:$<STREQUAL:${m},prueba>,1000,500>;ENTRELUZ_HZ=120;ENTRELUZ_REGISTRO=${CMAKE_CURRENT_BINARY_DIR}/capa-${m}.tsv")
 endforeach()
 add_test(NAME metricas COMMAND fgtool probar-metricas)
 add_test(NAME calidad COMMAND fgtool probar)
