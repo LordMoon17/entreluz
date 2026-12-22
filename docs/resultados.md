@@ -2,7 +2,76 @@
 
 Medidos el 21 de diciembre de 2026 en un M3 Pro con **macOS y MoltenVK 1.4.2**. **No son resultados de Windows ni de un juego.**
 
-## Calidad
+## Comparación: FSR 3 frente al algoritmo propio
+
+Se comparan dos motores que reciben lo mismo: solo las dos imágenes terminadas.
+
+- **FSR 3:** los shaders de AMD FSR 3.1.4 sin modificar. Los vectores y la profundidad, que normalmente da el juego, los estima [`movimiento.comp`](../shaders/movimiento.comp).
+- **Propio:** el primer algoritmo de este proyecto.
+- **FSR 3 vacío:** FSR 3 sin estimar nada, con vectores a cero y profundidad plana.
+
+PSNR en dB a 1920×1080, media de tres pares. Más es mejor.
+
+| Escena | FSR 3 | Propio | FSR 3 vacío | Mezcla | Peor bloque, FSR 3 | Peor bloque, propio |
+|---|---:|---:|---:|---:|---:|---:|
+| paneo-lento | **55,4** | 55,1 | 45,1 | 44,0 | 53,8 | 52,8 |
+| paneo-rapido | **44,1** | 39,3 | 24,2 | 22,6 | 25,6 | 24,8 |
+| zoom | **54,6** | 47,8 | 32,0 | 30,9 | 41,4 | 33,2 |
+| giro | **51,0** | 48,0 | 30,0 | 28,8 | 32,7 | 32,5 |
+| capas | 42,3 | **44,4** | 34,2 | 32,8 | 25,9 | 28,5 |
+| interfaz | 43,1 | **45,7** | 29,1 | 27,7 | 25,1 | 27,7 |
+| interfaz-translucida | 40,7 | **45,2** | 29,1 | 27,7 | 23,0 | 27,7 |
+| reja | **34,3** | 18,1 | 23,2 | 19,0 | 22,2 | 13,4 |
+| cables | 30,8 | **34,3** | 27,9 | 26,1 | 16,8 | 20,1 |
+| particulas | 34,1 | **36,6** | 32,5 | 31,7 | 18,0 | 19,8 |
+| destello | 35,6 | **40,8** | 30,0 | 32,4 | 25,8 | 32,0 |
+| camara-3d | 41,3 | **42,1** | 34,4 | 31,6 | 24,8 | 26,0 |
+| camara-3d-giro | **40,2** | 33,6 | 27,0 | 23,6 | 24,5 | 16,9 |
+
+Con la imagen quieta, los dos devuelven una copia exacta.
+
+![Comparación de motores](imagenes/comparacion-motores.jpg)
+*Izquierda: propio. Centro: FSR 3. Derecha: fotograma real.*
+
+### Conclusión
+
+**FSR 3 pasa a ser la base, aunque no gana en todo:** obtiene más PSNR en 6 de las 13 escenas. Se elige porque sus ventajas son grandes justo donde el motor propio rompe la imagen, y sus pérdidas son menores y casi siempre por encima de 40 dB.
+
+Encaja en juegos sin soporte, con una condición: hay que darle vectores estimados. Con vectores vacíos se queda cerca de una mezcla simple.
+
+| | Gana | Diferencia |
+|---|---|---:|
+| Giro de cámara en 3D | FSR 3 | +6,6 dB |
+| Reja repetitiva | FSR 3 | +16,2 dB |
+| Interfaz fija | Propio | +2,6 dB |
+| Cables finos | Propio | +3,5 dB |
+| Destellos | Propio | +5,2 dB |
+| Coste a 1080p | Propio | 2,8 ms frente a 4,3 ms |
+
+Pesa más el giro de cámara, porque es lo más frecuente en un juego en 3D. El motor propio se conserva como opción barata y como referencia.
+
+### Lo que FSR 3 hace mal aquí
+
+- **Interfaz pequeña:** puede borrar detalles de 2 o 3 píxeles, como el punto central de una mira.
+- **Cables finos:** salen a trozos.
+- **Destellos:** los toma por un cambio de escena. Entonces copia un fotograma real en lugar de interpolar, **en ese y en los tres siguientes**. Lo mismo ocurre tras un corte de verdad.
+
+### Profundidad estimada
+
+Con dos imágenes no se puede medir la profundidad. Se supone que lo que se mueve más está más cerca, y que un píxel con textura que no cambia junto a un fondo en movimiento es interfaz.
+
+| Escena | Plana | Estimada |
+|---|---:|---:|
+| interfaz | 39,4 | **43,1** |
+| interfaz-translucida | 36,2 | **40,7** |
+| giro | 48,2 | **51,0** |
+| capas | **43,8** | 42,3 |
+| cables | **31,8** | 30,8 |
+
+También se probó lo contrario, lo rápido lejos, y empeoró en 10 de 12 escenas (un par por escena a 960×540). Buscar vectores en 3×3 bloques en vez de 2×2 no aportó una mejora clara.
+
+## Detalle del motor propio
+
 
 1920×1080, media de tres pares por escena. PSNR y peor bloque en dB; en todas las columnas, más es mejor. "Peor bloque" es la zona de 64×64 con más error: muestra los fallos locales que la media esconde.
 
@@ -23,37 +92,49 @@ Medidos el 21 de diciembre de 2026 en un M3 Pro con **macOS y MoltenVK 1.4.2**. 
 | camara-3d | 42,1 | 31,6 | 28,1 | 0,9916 | 0,9263 | 26,0 | 17,1 |
 | camara-3d-giro | 33,6 | 23,6 | 20,7 | 0,9688 | 0,8386 | 16,9 | 11,6 |
 
-Entreluz supera a la mezcla simple en todas las escenas con movimiento **menos en la reja**, donde pierde en PSNR y en el peor bloque.
+El motor propio supera a la mezcla simple en todas las escenas con movimiento **menos en la reja**, donde pierde en PSNR y en el peor bloque.
 
-Los datos completos están en [calidad-1080p.csv](../resultados/calidad-1080p.csv).
+Los datos completos de todos los motores están en la carpeta [resultados](../resultados).
 
 ### Fallos que se ven
 
 ![Cables](imagenes/cables.jpg)
-*Mezcla, Entreluz y real. El cable de 3 píxeles sale mordido.*
+*Mezcla, motor propio y real. El cable de 3 píxeles sale mordido.*
 
 ![Partículas](imagenes/particulas.jpg)
 *Las chispas que se cruzan con otra se deforman.*
 
-**Por qué falla la reja.** La búsqueda parte del fotograma intermedio. Para un píxel donde debería haber un barrote, puede encontrar un vector que lo esquiva en los dos fotogramas reales y que encaja perfectamente. El barrote desaparece. La solución prevista es buscar también desde los fotogramas reales, donde el barrote sí existe.
+**Por qué falla la reja.** La búsqueda parte del fotograma intermedio. Para un píxel donde debería haber un barrote, puede encontrar un vector que lo esquiva en los dos fotogramas reales y que encaja perfectamente. El barrote desaparece. FSR 3 busca desde el fotograma actual, donde el barrote sí existe, y por eso lo conserva.
 
 ## Cortes de escena
 
-La medida vale entre 0,00 y 0,38 en las escenas continuas, y 0,79 y 1,10 en los dos cortes. El umbral es 0,5. Son pocas escenas: hará falta comprobarlo con contenido real.
+Los dos motores detectan los dos cortes. En el propio, la medida vale entre 0,00 y 0,38 en las escenas continuas, y 0,79 y 1,10 en los dos cortes. El umbral es 0,5. Son pocas escenas: hará falta comprobarlo con contenido real.
 
 ## Coste de GPU
 
-Escena `camara-3d-giro`, de las más exigentes. 200 fotogramas tras 20 de calentamiento.
+Escena `camara-3d-giro`, de las más exigentes. Entre 200 y 300 fotogramas tras 20 de calentamiento.
 
-| Resolución | Ritmo | Mediana | Percentil 95 | Máximo | Memoria |
-|---|---|---:|---:|---:|---:|
-| 1280×720 | seguido | 1,44 ms | 1,53 ms | 1,70 ms | 13 MiB |
-| 1920×1080 | seguido | 2,79 ms | 2,98 ms | 3,16 ms | 28 MiB |
-| 2560×1440 | seguido | 4,64 ms | 4,95 ms | 5,04 ms | 50 MiB |
-| 1920×1080 | 60 por segundo | 5,45 ms | 10,34 ms | 11,81 ms | 28 MiB |
-| 1920×1080 | 40 por segundo | 5,66 ms | 9,33 ms | 10,15 ms | 28 MiB |
+| Motor | Resolución | Ritmo | Mediana | Percentil 95 | Máximo | Memoria |
+|---|---|---|---:|---:|---:|---:|
+| FSR 3 | 1280×720 | seguido | 2,02 ms | 2,32 ms | 2,44 ms | 27 MiB |
+| FSR 3 | 1920×1080 | seguido | 4,30 ms | 4,58 ms | 4,69 ms | 59 MiB |
+| FSR 3 | 2560×1440 | seguido | 7,42 ms | 7,72 ms | 7,82 ms | 104 MiB |
+| FSR 3 | 1920×1080 | 60 por segundo | 10,04 ms | 11,38 ms | 14,57 ms | 59 MiB |
+| FSR 3 | 1920×1080 | 40 por segundo | 6,58 ms | 8,54 ms | 10,29 ms | 59 MiB |
+| FSR 3 completo | 1280×720 | seguido | 3,17 ms | 3,49 ms | 3,55 ms | 56 MiB |
+| FSR 3 completo | 1920×1080 | seguido | 6,75 ms | 7,06 ms | 7,19 ms | 120 MiB |
+| FSR 3 completo | 2560×1440 | seguido | 11,69 ms | 12,00 ms | 12,05 ms | 216 MiB |
+| FSR 3 completo | 1920×1080 | 60 por segundo | 6,83 ms | 6,96 ms | 7,34 ms | 120 MiB |
+| FSR 3 completo | 1920×1080 | 40 por segundo | 7,06 ms | 8,23 ms | 9,71 ms | 120 MiB |
+| Propio | 1280×720 | seguido | 1,47 ms | 1,59 ms | 1,79 ms | 13 MiB |
+| Propio | 1920×1080 | seguido | 2,81 ms | 2,94 ms | 3,17 ms | 28 MiB |
+| Propio | 2560×1440 | seguido | 4,64 ms | 4,94 ms | 5,09 ms | 50 MiB |
+| Propio | 1920×1080 | 60 por segundo | 7,93 ms | 9,78 ms | 11,44 ms | 28 MiB |
+| Propio | 1920×1080 | 40 por segundo | 6,83 ms | 9,40 ms | 10,87 ms | 28 MiB |
 
-- **Seguido** es la GPU trabajando sin pausa. Con pausas, el mismo trabajo tarda cerca del doble, probablemente porque la GPU baja de frecuencia al estar casi libre. Con un juego la GPU está ocupada, pero falta medirlo.
+- **FSR 3** estima vectores y profundidad a media resolución. **Completo** lo hace a resolución completa: cuesta un 57 % más a 1080p y mejora como mucho 1 dB.
+- En FSR 3, algo más de la mitad del coste (2,3 ms a 1080p) es el flujo óptico.
+- **Seguido** es la GPU trabajando sin pausa. Con pausas, el mismo trabajo puede tardar más del doble y varía mucho entre repeticiones, probablemente porque la GPU baja de frecuencia al estar casi libre. Esas filas **no sirven para comparar motores**. Con un juego la GPU está ocupada, pero falta medirlo.
 - Es el coste de la GPU sola. Compartida con un juego puede ser mayor.
 - Medir con imágenes vacías daba 2,2 ms: un valor irreal, porque los shaders se saltan los vectores repetidos. Por eso `fgtool tiempos` carga siempre una escena.
 
@@ -62,15 +143,16 @@ Escena `camara-3d-giro`, de las más exigentes. 200 fotogramas tras 20 de calent
 - Las escenas son sintéticas: sin desenfoque de movimiento, ruido, compresión ni antialiasing temporal.
 - El movimiento es uniforme entre los dos fotogramas, el caso más favorable.
 - PSNR y SSIM no miden el parpadeo ni la fluidez, que solo se aprecian en movimiento.
-- Las escenas también sirvieron para ajustar el algoritmo, así que no son una evaluación independiente.
+- FSR 3 se mide en régimen normal: antes de cada par ve siete veces el primer fotograma, y se le indica que lleva muchos seguidos. Sin eso no usaría su flujo óptico.
+- Las escenas también sirvieron para ajustar los dos motores, así que no son una evaluación independiente.
 
 ## Repetir las medidas
 
 ```bash
-./build/fgtool calidad --csv calidad.csv
+./build/fgtool calidad --motor fsr3 --csv calidad.csv
 ```
 ```bash
-./build/fgtool tiempos --vueltas 200
+./build/fgtool tiempos --motor fsr3
 ```
 
-Añade `--guardar CARPETA` para obtener las imágenes. El PSNR se contrastó con el filtro `psnr` de ffmpeg y coincide (41,30 dB en `camara-3d`). El SSIM usa ventana gaussiana y difiere un poco del de ffmpeg (0,9901 frente a 0,9886).
+Sin `--motor` se mide el algoritmo propio. Añade `--guardar CARPETA` para obtener las imágenes. El PSNR se contrastó con el filtro `psnr` de ffmpeg y coincide (41,30 dB en `camara-3d`). El SSIM usa ventana gaussiana y difiere un poco del de ffmpeg (0,9901 frente a 0,9886).
