@@ -9,6 +9,7 @@ constexpr uint64_t kEsperaEnvio = 8'000'000, kEsperaImagen = 4'000'000;  // 8 y 
 constexpr uint32_t kCadaMuestra = 10;
 constexpr uint32_t kLado = 32, kMarca = 24;
 constexpr int kMaxCapturas = 6;
+constexpr uint32_t kAsentado = 12;  // intermedios seguidos antes de capturar: recien reanudado no es representativo
 // Bufer de datos: la marca y, por cada envio, el corte y la muestra del centro.
 constexpr VkDeviceSize kBytesMarca = kMarca * kMarca * 4, kBytesMuestra = kLado * kLado * 4, kBytesEnvio = 256 + kBytesMuestra;
 VkDeviceSize sitio(uint32_t k) { return (kBytesMarca + 255) / 256 * 256 + k * kBytesEnvio; }
@@ -159,6 +160,7 @@ void Generador::recoger(Envio& e, uint32_t k) {
     if (e.conIntermedio) {
         float medida = 0;
         medidas_.cortes += motor_->leerCorte(pDatos_ + sitio(k), medida);
+        medidas_.repetidos += motor_->leerRepetido(pDatos_ + sitio(k));
     }
     if (e.medido) {
         uint64_t t[2]{};
@@ -249,6 +251,7 @@ void Generador::grabar(const Envio& e, uint32_t k, uint32_t real, uint32_t inter
     d.CmdCopyImage(cmd, im, L, entrada, G, 1, &todo);
     terminar(im, VK_ACCESS_TRANSFER_READ_BIT, L);
     motor_->grabarPreparar(cmd, hueco_);
+    if (!historia_) motor_->grabarReanudar(cmd);
 
     if (e.conIntermedio) {
         motor_->grabarInterpolar(cmd, hueco_);
@@ -313,8 +316,9 @@ VkSemaphore Generador::fotograma(VkQueue cola, const VkPresentInfoKHR& p, bool m
         else return omitir();  // la presentacion original dira al juego que pasa
     }
 
+    seguidos_ = e.conIntermedio ? seguidos_ + 1 : 0;
     e.medido = e.conIntermedio && numero_ % kCadaMuestra == 0;
-    const bool captura = e.conIntermedio && !carpeta_.empty() && capturas_ < kMaxCapturas && envioCaptura_ < 0 &&
+    const bool captura = e.conIntermedio && !carpeta_.empty() && capturas_ < kMaxCapturas && envioCaptura_ < 0 && seguidos_ >= kAsentado &&
                          !escribiendo_ && proximaCaptura_ && t >= proximaCaptura_;
     if (!proximaCaptura_) proximaCaptura_ = t + entreCapturas_;
     VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};

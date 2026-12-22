@@ -382,12 +382,12 @@ void cerrarSegundo(Cadena& c, int64_t t) {
     c.omitidas += g.omitidos;
     c.generados += g.generados;
     if (g.color[0] >= 0) snprintf(color, sizeof color, "%02x%02x%02x", g.color[0] & 255, g.color[1] & 255, g.color[2] & 255);
-    anotar("%.1f\t%.1f\t%.2f\t%.2f\t%.1f\t%.3f\t%.3f\t%.3f\t%.2f\t%.3f\t%.2f\t%u\t%u\t%.3f\t%s\t%u\t%.1f\t%.3f\t%.2f\t%.2f\t%.2f\t%u",
+    anotar("%.1f\t%.1f\t%.2f\t%.2f\t%.1f\t%.3f\t%.3f\t%.3f\t%.2f\t%.3f\t%.2f\t%u\t%u\t%.3f\t%s\t%u\t%.1f\t%.3f\t%.2f\t%.2f\t%.2f\t%u\t%u",
            (double)(t - c.inicio) / 1e9, (double)c.intervalos.size() / seg, p50, p95, peor, (double)c.capaTotal / 1e6 / n,
            (double)c.capaMax / 1e6, (double)c.adquirirTotal.exchange(0) / 1e6 / n, (double)c.adquirirMax.exchange(0) / 1e6,
            (double)c.presentarTotal / 1e6 / n, (double)c.presentarMax / 1e6, c.copias, c.omitidas,
            c.gpuNum ? c.gpuTotal / c.gpuNum : 0.0, color, g.generados, (double)(c.intervalos.size() + g.generados) / seg,
-           g.muestras ? g.gpu / g.muestras : 0.0, (double)g.imagenMax / 1e6, c.retrasoTotal / n, (double)c.esperaTotal / 1e6 / n, g.cortes);
+           g.muestras ? g.gpu / g.muestras : 0.0, (double)g.imagenMax / 1e6, c.retrasoTotal / n, (double)c.esperaTotal / 1e6 / n, g.cortes, g.repetidos);
     c.esperaTotal = 0;
     c.retrasoTotal = 0;
     c.totalOmitidas += c.omitidas;
@@ -631,7 +631,7 @@ VKAPI_ATTR VkResult VKAPI_CALL crearDispositivo(VkPhysicalDevice f, const VkDevi
     d->periodo = p.limits.timestampPeriod;
     if (g_modo != Modo::No && d->QueuePresentKHR) {
         abrirRegistro();
-        anotar("# Entreluz, capa 2; modo %s; GPU %s; controlador %u.%u.%u", nombre(g_modo), p.deviceName,
+        anotar("# Entreluz, capa 3; modo %s; GPU %s; controlador %u.%u.%u", nombre(g_modo), p.deviceName,
                VK_VERSION_MAJOR(p.driverVersion), VK_VERSION_MINOR(p.driverVersion), VK_VERSION_PATCH(p.driverVersion));
     }
     if (genera(g_modo) && !d->puedePropio) anotar("# generacion apagada: esta GPU o este juego no la permiten");
@@ -758,7 +758,7 @@ VKAPI_ATTR VkResult VKAPI_CALL crearCadena(VkDevice h, const VkSwapchainCreateIn
                c->copiar ? "si" : "no", c->gen ? c->gen->motor() : "no", c->ritmo.hz());
         anotar("segundo\tfps\tp50_ms\tp95_ms\tpeor_ms\tcapa_ms\tcapa_max\tadquirir_ms\tadquirir_max\tpresentar_ms\t"
                "presentar_max\tcopias\tomitidas\tcopia_gpu_ms\tcolor\tgenerados\tmostrados\tgenerar_gpu_ms\timagen_max\t"
-               "retraso_calculado_ms\tfreno_ms\tcortes");
+               "retraso_calculado_ms\tfreno_ms\tcortes\trepetidos");
         std::unique_lock l(g_cerrojo);
         g_cadenas[*salida] = std::move(c);
     } catch (...) { anotar("# sin memoria: esta cadena pasa sin medir"); }

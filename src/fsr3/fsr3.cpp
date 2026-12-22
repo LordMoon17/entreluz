@@ -489,4 +489,17 @@ bool Fsr3::leerCorte(const void* b, float& medida) const {
     std::memcpy(&historia, static_cast<const uint8_t*>(b) + 4, 4);
     return historia & 1;
 }
+
+// AMD no interpola si hubo un corte en este fotograma o en los tres anteriores.
+bool Fsr3::leerRepetido(const void* b) const {
+    uint32_t historia;
+    std::memcpy(&historia, static_cast<const uint8_t*>(b) + 4, 4);
+    return historia & 15;
+}
+
+void Fsr3::grabarReanudar(VkCommandBuffer cmd) {
+    VkClearColorValue cero{};
+    VkImageSubresourceRange todo{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    vk_.CmdClearColorImage(cmd, imagenes_[corte_].imagen, VK_IMAGE_LAYOUT_GENERAL, &cero, 1, &todo);
+}
 }  // namespace fg

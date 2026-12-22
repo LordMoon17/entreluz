@@ -12,7 +12,7 @@
 namespace capa {
 
 struct MedidasGenerador {
-    uint32_t generados = 0, omitidos = 0, cortes = 0, muestras = 0;
+    uint32_t generados = 0, omitidos = 0, cortes = 0, repetidos = 0, muestras = 0;
     double gpu = 0;             // ms sumados de copia + interpolacion
     int64_t imagenTotal = 0, imagenMax = 0;  // espera por una imagen libre para el intermedio
     int color[3] = {-1, -1, -1};             // centro del fotograma generado
@@ -71,6 +71,7 @@ private:
     uint8_t *pDatos_ = nullptr, *pCaptura_ = nullptr;
     uint32_t familia_ = UINT32_MAX, hueco_ = 0;
     uint64_t numero_ = 0;
+    uint32_t seguidos_ = 0;  // intermedios desde la ultima pausa
     bool activo_ = false, iniciado_ = false, historia_ = false, ultimoGenerado_ = false, reloj_ = false;
     double gpuMedia_ = 0;
     std::vector<VkSemaphore> esperar_;
@@ -81,7 +82,7 @@ private:
     std::thread escritor_;
     std::atomic<bool> escribiendo_{false};
     int capturas_ = 0, envioCaptura_ = -1;
-    int64_t proximaCaptura_ = 0, entreCapturas_ = 20 * kSegundo;
+    int64_t proximaCaptura_ = 0, entreCapturas_ = 61 * kSegundo;  // sin coincidir con los turnos de 10 s
 };
 
 }  // namespace capa

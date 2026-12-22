@@ -758,13 +758,15 @@ static int real(const char* registro) {
         comprobar(t.find("generacion apagada") == t.npos, "la generacion no se apago");
         // Medias de los segundos que generaron y de los que no
         double dib[2]{}, mos[2]{}, seg[2]{}, gpu = 0, retraso = 0;
+        int repetidos = 0;
         std::istringstream lineas(t);
         for (std::string l; std::getline(lineas, l);) {
             if (l.empty() || l[0] < '0' || l[0] > '9') continue;
             std::istringstream campos(l);
             std::vector<std::string> v;
             for (std::string x; std::getline(campos, x, '\t');) v.push_back(x);
-            if (v.size() < 22) continue;
+            if (v.size() < 23) continue;
+            repetidos += atoi(v[22].c_str());
             const int g = atof(v[15].c_str()) > 0.5 * atof(v[1].c_str());
             dib[g] += atof(v[1].c_str()); mos[g] += atof(v[16].c_str()); seg[g]++;
             if (g) gpu += atof(v[17].c_str()), retraso += atof(v[19].c_str());
@@ -773,6 +775,7 @@ static int real(const char* registro) {
         if (seg[1]) printf("generando: %.1f FPS dibujados, %.1f mostrados, %.2f ms de GPU, %.1f ms de retraso calculado\n", dib[1], mos[1], gpu / seg[1], retraso / seg[1]);
         if (seg[0]) printf("sin generar: %.1f FPS dibujados\n", dib[0]);
         if (strcmp(modo, "auto")) comprobar(seg[1] > 0 && mos[1] > 1.8 * dib[1], "se muestran intermedios");
+        if (strcmp(modo, "auto")) comprobar(!repetidos, "ningun generado repite un fotograma real, tampoco al reanudar");
         if (!strcmp(modo, "prueba")) comprobar(seg[0] > 0, "alterna tramos con y sin generar");
         // Sin GPU, generar tarda mas que un fotograma: el retraso no dice nada de la capa
         if (seg[1] && !porCpu) comprobar(retraso / seg[1] < 60, "no se forma cola");

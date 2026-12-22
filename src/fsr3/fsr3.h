@@ -40,6 +40,8 @@ public:
     VkImage corte() const override { return imagenes_[corte_].imagen; }
     uint32_t anchoCorte() const override { return 2; }
     bool leerCorte(const void* b, float& medida) const override;
+    bool leerRepetido(const void* b) const override;
+    void grabarReanudar(VkCommandBuffer cmd) override;
     VkDeviceSize memoria() const override { return bytes_; }
 
 private:
