@@ -1,6 +1,6 @@
 # Resultados
 
-Medidos el 21 y 22 de diciembre de 2026 en un M3 Pro, con **macOS** (MoltenVK 1.4.2) y con **Windows 11 ARM64** (controlador Borealis, Mesa 27.0.0-devel). **Ninguno es de un juego.**
+Medidos el 21 y 22 de diciembre de 2026 en un M3 Pro, con **macOS** (MoltenVK 1.4.2) y con **Windows 11 ARM64** (controlador Borealis, Mesa 27.0.0-devel). Solo la prueba B es de un juego.
 
 ## Prueba A: Windows con la GPU de Apple
 
@@ -22,7 +22,7 @@ Los 13 pasos terminaron bien, con `fgtool.exe` ARM64 y sin ningún juego abierto
 - A 1080p, Windows tarda **un 19 % más** que macOS con FSR 3 y un 17 % más con el motor propio.
 - El tiempo es muy regular y no sube al trabajar a ritmo de juego, al contrario que en macOS.
 - Los 5,13 ms de FSR 3 son el **total por fotograma**. Ya incluyen los 2,68 ms del flujo óptico, que en los datos aparece como `preparar`.
-- **No se ha medido** con un juego usando la GPU a la vez, ni la versión x64.
+- **No se ha medido** generando fotogramas con un juego usando la GPU a la vez.
 
 ### Aviso del controlador
 
@@ -34,7 +34,50 @@ agxw-v6: refused kind=write-set causes=compute-no-scope cs=cdm observed=1 ranges
 
 A pesar de la palabra *refused*, **el trabajo no se rechaza**. Según el código del controlador, un cálculo normal de un programa no declara qué memoria de pantalla escribe. El controlador avisa una vez por programa y, por seguridad, declara que podría tocarlas todas. Los resultados correctos lo confirman.
 
-Aquí no tiene efecto, porque no hay pantalla de por medio. **En la capa podría tenerlo:** cada fotograma generado podría esperar a la presentación sin necesidad. Se comprobará en la prueba B.
+Aquí no tiene efecto, porque no hay pantalla de por medio. **En la capa podría tenerlo:** cada fotograma generado podría esperar a la presentación sin necesidad. En la prueba B no crecieron las esperas, pero esa capa solo copia; falta comprobarlo con la interpolación.
+
+## Prueba B: capa de paso en PEAK
+
+Una partida de 6 minutos y 44 segundos en Windows, el 22 de diciembre de 2026, con la [capa de paso](capa.md) copiando 10 segundos sí y 10 no. **La capa no genera fotogramas.** Es la primera vez que Entreluz se ejecuta dentro de un juego.
+
+**El criterio se cumple solo en parte:**
+
+| Medida | Resultado | ¿Cumple? |
+|---|---|---|
+| Comprobación sin juego | Todo bien en los dos modos | Sí |
+| Copias omitidas | 0 de 17 572 | Sí |
+| Cierres y reinicios de GPU | 0 | Sí |
+| FPS copiando frente a sin copiar | Entre 0 y 2,5 % menos, con un margen que pasa del 3 % | Provisional |
+| FPS con la capa frente a sin ella | No hay partida sin la capa | **Sin medir** |
+
+### Cuánto cuesta copiar
+
+- **Directamente:** 0,10 ms de GPU y 0,09 ms de procesador por fotograma. Las esperas al pedir y presentar imágenes no crecen.
+- **En los FPS:** la media bruta en el mapa es de 76,7 FPS copiando y 80,6 sin copiar, un 4,9 % menos. **Esa cifra no mide la copia.** Al repartir los tramos al azar, sale una diferencia igual o mayor el 72 % de las veces.
+
+El motivo es que PEAK salta entre dos estados, con copia y sin ella: unos **55 FPS** el 65 % del tiempo y unos **135 FPS** el 26 %. La media depende de cuál toca en cada tramo. Dentro del mismo estado:
+
+| Comparación | Tiempo por fotograma al copiar | Margen (95 %) |
+|---|---:|---:|
+| Estado lento | +2,5 % (18,57 frente a 18,12 ms) | de +0,4 a +4,3 % |
+| Estado rápido | 0,0 % (7,56 ms en los dos) | de −5,0 a +5,1 % |
+| Justo antes y después de 18 cambios de turno | +1,6 % | ±1,6 % |
+
+Estas comparaciones se eligieron después de ver los datos, así que orientan pero no demuestran. Se repiten con:
+
+```bash
+python3 herramientas/analizar-capa.py resultados/windows-peak-capa-alterna.csv --desde 95
+```
+
+### El estado lento importa más que la copia
+
+El salto de unos 7,5 a 18 ms por fotograma es brusco y también apareció en una partida anterior sin la capa. **No se conoce la causa.** Mientras dure, PEAK no llega a los 60 FPS que necesita la generación para llenar 120 Hz.
+
+## Prueba A en x64
+
+Los 13 pasos terminaron bien. La mediana a 1080p es de **5,15 ms** con FSR 3 y **3,50 ms** con el motor propio, casi igual que en ARM64, y el PSNR cambia menos de 0,03 dB. No hubo reinicios de GPU.
+
+El percentil 95 sí subió: de 5,15 a 7,16 ms con FSR 3 y de 3,33 a 4,78 ms con el motor propio. Esta prueba se hizo justo después de jugar. No se sabe si se debe a eso, a la frecuencia de la GPU o a otra causa; Prism traduce el código del procesador, no el de la GPU.
 
 ## Medidas en macOS
 

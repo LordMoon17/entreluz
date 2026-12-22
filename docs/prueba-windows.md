@@ -1,6 +1,6 @@
 # Plan de prueba en Windows
 
-**Prueba A: superada en ARM64 el 22 de diciembre de 2026** ([resultados](resultados.md)). Falta su versión x64. La prueba B está lista para hacerse y la C todavía no.
+**Prueba A: superada en ARM64 el 22 de diciembre de 2026** ([resultados](resultados.md)). **Superada también en x64**, con más variación. **Prueba B: cumplida en parte**; falta una partida sin la capa. La C todavía no se puede hacer.
 
 Son tres pruebas y cada una decide si se pasa a la siguiente. Ninguna sustituye el controlador, cambia el registro ni toca la instalación del juego.
 
@@ -46,7 +46,7 @@ Resultado con ARM64 en un M3 Pro:
 
 ## Prueba B: capa de paso
 
-La [capa de paso](capa.md) está programada y probada sin GPU. Se carga en el juego y copia los fotogramas, pero **no interpola**. Separa los problemas de la capa de los del algoritmo.
+La [capa de paso](capa.md) está programada y ya se ha ejecutado en PEAK. Se carga en el juego y copia los fotogramas, pero **no interpola**. Separa los problemas de la capa de los del algoritmo.
 
 Juego de referencia: PEAK, con Vulkan, a 1080p y gráficos bajos, en una partida de un solo jugador.
 
@@ -66,9 +66,13 @@ En el mismo arranque, la opción **6** hace la prueba A en x64.
 | Copias omitidas | Menos de un 1 % | Un 1 % o más |
 | Cierres y reinicios de GPU | 0 | 1 o más |
 
-También hay que mirar si `presentar_ms` o `adquirir_ms` crecen al copiar.
+Primera partida: comprobación, copias y estabilidad **bien**; coste de copiar **provisional**; comparación sin la capa **pendiente**. Detalles en [resultados](resultados.md).
+
+La media de toda la partida no sirve para decidir, porque la escena cambia. También hay que mirar si `presentar_ms` o `adquirir_ms` crecen al copiar.
 
 ## Prueba C: capa interpolando
+
+En la prueba B, PEAK pasó dos tercios del tiempo en el mapa a unos 55 FPS. Mientras siga así, no puede cumplir el objetivo de esta prueba. Hay que usar una zona que se mantenga por encima de 87 FPS o resolver antes ese estado.
 
 Juego limitado a 60 FPS y pantalla a 120 Hz. Tres partidas de 5 minutos en la misma zona:
 

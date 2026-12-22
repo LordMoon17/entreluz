@@ -9,8 +9,11 @@ Primera etapa de la capa para juegos. Se carga dentro del juego, mide el ritmo y
 | Fallos provocados con un controlador simulado (macOS y Windows x64 y ARM64EC) | 24 de 24 bien |
 | Vulkan real en macOS, con validación de Khronos | Sin errores; la copia contiene la imagen dibujada |
 | Cargador de Vulkan de Windows, programa x64 y capa ARM64EC, en máquina virtual **sin GPU** | Carga, mide y se cierra bien |
-| Windows con la GPU de Apple | **Sin probar** |
-| Un juego | **Sin probar** |
+| Windows con la GPU de Apple, sin juego | Todo bien |
+| PEAK, una partida de casi 7 minutos | 17 572 copias, ninguna omitida, sin cierres ni reinicios de GPU |
+| PEAK con la capa frente a sin ella | **Sin medir** |
+
+Coste y dudas pendientes en [resultados](resultados.md).
 
 ## Modos
 
@@ -38,6 +41,10 @@ No escribe en el registro ni toca el controlador o el juego. Para quitarla basta
 
 Evítala en juegos con sistema antitrampas: pueden no aceptar capas.
 
+## Si dice que la capa no se cargó
+
+El código `0x4d` con `CAPA NO CARGADA` significa que el programa de prueba no encontró una GPU con Vulkan. Suele pasar si se abre antes de activar la GPU y reiniciar. No indica un fallo de la capa.
+
 ## Registro
 
 Cada partida crea un archivo en `registros`, con una línea por segundo:
@@ -51,4 +58,6 @@ Cada partida crea un archivo en `registros`, con una línea por segundo:
 | `copia_gpu_ms` | Tiempo de GPU de la copia, medido en uno de cada 30 |
 | `color` | Color medio del centro de la copia; demuestra que no está vacía |
 
-Al cerrarse cada cadena de imágenes añade un resumen con copia y sin copia. `partidas.tsv` guarda una línea por partida, con el código de salida. No se guardan imágenes ni datos personales.
+Al cerrarse cada cadena de imágenes añade un resumen con copia y sin copia. **Ese resumen mezcla menús, cargas y mapa: no sirve para comparar.** Usa `herramientas/analizar-capa.py`, que compara dentro de la misma escena.
+
+`partidas.tsv` guarda una línea por partida, con el código de salida. No se guardan imágenes ni datos personales.

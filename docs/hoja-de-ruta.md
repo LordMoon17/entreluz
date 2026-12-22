@@ -14,7 +14,7 @@ Cada fase termina con una medida, no con una fecha.
 
 - [x] Ejecutar `fgtool` ARM64 con la GPU de Apple en Windows
 - [x] Comparar calidad y coste con macOS
-- [ ] Ejecutar la versión x64
+- [x] Ejecutar la versión x64
 - [ ] Conservar cables e interfaz pequeña con FSR 3
 - [ ] No confundir destellos con cortes de escena: usar la medida de corte del motor propio
 - [ ] Abaratar FSR 3: 16 bits, reutilizar memoria y menos esperas entre pasadas
@@ -23,7 +23,9 @@ Cada fase termina con una medida, no con una fecha.
 ## Fase 3: capa de Vulkan
 
 - [x] Capa de paso, sin interpolar, con registro y apagado ante errores
-- [ ] Comprobar en un juego que no cambia FPS ni estabilidad
+- [x] Primera partida en un juego, sin cierres ni reinicios de GPU
+- [ ] Comparar con una partida sin la capa
+- [ ] Turnos de 2 segundos en vez de 10, para medir con menos ruido
 - [ ] Hilo de presentación con ritmo regular
 - [ ] Interpolación ×2 con desactivación automática
 - [ ] Primera prueba en un juego

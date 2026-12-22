@@ -107,7 +107,7 @@ Los juegos x64 corren traducidos por Prism. La capa puede ser x64 o ARM64EC; la 
 ## Coste
 
 - A 1080p en Windows: **5,1 ms** por fotograma generado y 59 MiB con FSR 3; 3,3 ms y 28 MiB con el motor propio **[medido sin juego]**. En macOS son 4,3 y 2,8 ms.
-- Falta sumar la copia de cada fotograma y lo que cueste compartir la GPU con el juego.
+- La copia de cada fotograma añade unos **0,1 ms** de GPU **[medido en PEAK]**. Falta lo que cueste compartir la GPU con el juego mientras interpola.
 - La GPU es la misma que dibuja el juego, así que **los FPS renderizados bajan**.
 
 Ejemplo **[estimado]** para un juego limitado por la GPU con FSR 3 y el coste medido en Windows:
@@ -117,6 +117,7 @@ Ejemplo **[estimado]** para un juego limitado por la GPU con FSR 3 y el coste me
 | 87 | 60 | 120 |
 | 81 | 57 | 114 |
 | 60 | 46 | 92 |
+| 55 | 43 | 86 |
 | 40 | 33 | 66 |
 
 Para llenar una pantalla de 120 Hz, el juego tiene que alcanzar por sí solo unos **87 FPS** con FSR 3 o **75** con el motor propio.
