@@ -1,2 +1,4 @@
 *.cmd text eol=crlf
 *.jpg binary
+# Codigo de AMD: conservarlo byte a byte.
+terceros/** -text linguist-vendored
