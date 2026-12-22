@@ -1,6 +1,6 @@
 # Plan de prueba en Windows
 
-**Prueba A: superada en ARM64 el 22 de diciembre de 2026** ([resultados](resultados.md)). Falta su versión x64. Las pruebas B y C no se han hecho.
+**Prueba A: superada en ARM64 el 22 de diciembre de 2026** ([resultados](resultados.md)). Falta su versión x64. La prueba B está lista para hacerse y la C todavía no.
 
 Son tres pruebas y cada una decide si se pasa a la siguiente. Ninguna sustituye el controlador, cambia el registro ni toca la instalación del juego.
 
@@ -46,15 +46,27 @@ Resultado con ARM64 en un M3 Pro:
 
 ## Prueba B: capa de paso
 
-**Requiere programar la capa (fase 3).** La capa se carga en el juego y copia los fotogramas, pero **no interpola**. Separa los problemas de la capa de los del algoritmo.
+La [capa de paso](capa.md) está programada y probada sin GPU. Se carga en el juego y copia los fotogramas, pero **no interpola**. Separa los problemas de la capa de los del algoritmo.
 
-- Se activa solo para ese proceso, con `VK_ADD_LAYER_PATH` y `VK_INSTANCE_LAYERS`, desde un lanzador propio.
-- Juego de referencia: PEAK, con Vulkan, a 1080p y gráficos bajos, en una partida de un solo jugador.
-- Dos partidas de 5 minutos en la misma zona: una sin la capa y otra con ella.
+Juego de referencia: PEAK, con Vulkan, a 1080p y gráficos bajos, en una partida de un solo jugador.
 
-Conviene hacer en el mismo arranque la prueba A x64, que dura pocos minutos (la ARM64 tardó minuto y medio), y anotar si el aviso `compute-no-scope` del controlador coincide con esperas al presentar.
+1. Abre `Entreluz.cmd` y elige **1** para comprobar la capa sin el juego. Sigue solo si las dos pruebas dicen `TODO BIEN`.
+2. Elige **2** para activarla y **4** para copiar la línea de Steam. Pégala en los parámetros de lanzamiento del juego.
+3. Juega 5 minutos en la misma zona. La capa copia 10 segundos sí y 10 no.
+4. Cierra el juego, elige **3** y juega otros 5 minutos en esa zona, ya sin la capa.
+5. Elige **5** y pega la línea normal.
 
-**Se sigue si** los FPS bajan menos de un 3 %, no hay reinicios de GPU, y cambiar de tamaño, minimizar y salir funcionan.
+En el mismo arranque, la opción **6** hace la prueba A en x64.
+
+| Medida | Seguir | Revisar antes |
+|---|---|---|
+| Comprobación sin juego | Todo bien | Algún fallo |
+| FPS copiando frente a sin copiar | Baja menos de un 3 % | Un 3 % o más |
+| FPS con la capa frente a sin ella | Dentro de la variación entre partidas | Peor de forma repetida |
+| Copias omitidas | Menos de un 1 % | Un 1 % o más |
+| Cierres y reinicios de GPU | 0 | 1 o más |
+
+También hay que mirar si `presentar_ms` o `adquirir_ms` crecen al copiar.
 
 ## Prueba C: capa interpolando
 

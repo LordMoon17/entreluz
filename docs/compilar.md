@@ -34,6 +34,8 @@ ninja -C build-win
 
 El resultado es un único `fgtool.exe` que no se instala.
 
+`capa`, `prueba_capa` y `entreluz` son la [capa de paso](capa.md), su prueba y el programa que la activa. Para un juego x64 en Windows ARM64, compila la capa con `DESTINO=arm64ec` y los dos programas con `x86_64`.
+
 ## Órdenes
 
 | Orden | Qué hace |
@@ -64,5 +66,7 @@ ffmpeg -i video.mp4 -frames:v 3 f%d.ppm
 Necesita la capa de validación de Khronos. En macOS con Homebrew puede hacer falta `DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib`.
 
 ## Pruebas automáticas
+
+Las pruebas `capa-*` cargan la capa con un controlador simulado que falla a petición y con el Vulkan del equipo, sin ventana.
 
 `ctest` prueba los dos motores. La prueba de FSR 3 **se omite** si la GPU no admite subgrupos de 32 o 64, como ocurre en la integración continua de GitHub, que usa Vulkan por CPU. Hay que ejecutarla en un equipo con GPU antes de publicar cambios.

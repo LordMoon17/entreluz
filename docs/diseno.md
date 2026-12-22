@@ -1,6 +1,6 @@
 # Diseño
 
-Estado: interpolador medido en macOS y en Windows; capa sin programar. Lo marcado como **[medido]** tiene datos en [resultados.md](resultados.md); lo marcado como **[estimado]** es un cálculo; el resto es diseño sin probar.
+Estado: interpolador medido en macOS y en Windows; capa de paso programada, sin interpolar. Lo marcado como **[medido]** tiene datos en [resultados.md](resultados.md); lo marcado como **[estimado]** es un cálculo; el resto es diseño sin probar.
 
 ## Objetivo
 
@@ -93,6 +93,8 @@ Diferencia con el SDK: guarda los dos últimos fotogramas en huecos alternos, as
 6. **Síntesis.** Cada píxel elige entre los vectores vecinos y el vector cero. El cero protege la interfaz fija.
 
 ### Capa (fase 3)
+
+La [capa de paso](capa.md) ya hace la copia, dentro de la propia llamada de presentación. El resto de esta lista es el diseño de la capa completa.
 
 - Intercepta la creación de la cadena de imágenes, la adquisición y la presentación. Pide más imágenes y permiso de copia sobre ellas.
 - Copia cada fotograma a imágenes propias, para que ninguna del juego quede retenida.

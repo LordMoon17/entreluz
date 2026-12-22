@@ -22,7 +22,8 @@ Cada fase termina con una medida, no con una fecha.
 
 ## Fase 3: capa de Vulkan
 
-- [ ] Capa de paso, sin interpolar, que no cambie FPS ni estabilidad
+- [x] Capa de paso, sin interpolar, con registro y apagado ante errores
+- [ ] Comprobar en un juego que no cambia FPS ni estabilidad
 - [ ] Hilo de presentación con ritmo regular
 - [ ] Interpolación ×2 con desactivación automática
 - [ ] Primera prueba en un juego
