@@ -236,7 +236,7 @@ bool Gpu::interpolar(const Imagen& a, const Imagen& b, Imagen& salida, bool* cor
     std::memcpy(m, datos_ + 2 * bytes, sizeof m);
     auto medio = [](uint16_t v) {  // solo valores normales y cero: basta aqui
         uint32_t e = v >> 10 & 31;
-        return e ? float((v & 1023) + 1024) * std::exp2f(float(e) - 25.0f) : 0.0f;
+        return e ? float((v & 1023) + 1024) * std::exp2(float(e) - 25.0f) : 0.0f;
     };
     if (corte) *corte = medio(m[0]) > 0.5f;
     if (medida) *medida = medio(m[1]);
