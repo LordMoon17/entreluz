@@ -10,7 +10,7 @@
 
 ## Prueba A: interpolador solo, sin juego
 
-**Necesita un arranque. Dura unos 3 minutos.** Responde a la pregunta principal: ¿cuánto cuesta con el controlador de Windows?
+**Necesita un arranque. Dura unos 5 minutos.** Mide los dos motores: primero el propio, más ligero, y después FSR 3. Responde a la pregunta principal: ¿cuánto cuesta con el controlador de Windows?
 
 1. Copia en una carpeta `fgtool.exe` (ARM64) y [`prueba-a.cmd`](../windows/prueba-a.cmd).
 2. Activa la GPU como siempre.
@@ -22,10 +22,13 @@ Si el equipo usa un controlador de Vulkan distinto para los juegos, define antes
 | Medida a 1080p | Seguir | Optimizar antes | Parar |
 |---|---|---|---|
 | Pruebas automáticas | Todas bien | — | Algún fallo |
-| Mediana de GPU | Hasta 4 ms | De 4 a 7 ms | Más de 7 ms |
+| Mediana de GPU, FSR 3 | Hasta 6 ms | De 6 a 9 ms | Más de 9 ms |
+| Mediana de GPU, motor propio | Hasta 4 ms | De 4 a 7 ms | Más de 7 ms |
 | Máximo de GPU | Hasta 20 ms | De 20 a 100 ms | Más de 100 ms |
 | Reinicios de GPU | 0 | — | 1 o más |
 | Diferencia de PSNR con macOS | Hasta 0,5 dB | Más de 0,5 dB | — |
+
+Si solo falla o va lento FSR 3, se puede seguir con el motor propio.
 
 Después se repite con el `fgtool.exe` x64 para confirmar que el coste no cambia con Prism.
 

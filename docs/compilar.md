@@ -38,6 +38,7 @@ El resultado es un único `fgtool.exe` que no se instala.
 
 | Orden | Qué hace |
 |---|---|
+| `fgtool ORDEN --motor fsr3` | Usa FSR 3 en vez del algoritmo propio. Sin argumentos, `fgtool` muestra las variantes |
 | `fgtool calidad` | PSNR y SSIM de cada escena frente al fotograma real |
 | `fgtool tiempos` | Coste de GPU por fotograma generado, en JSON |
 | `fgtool probar` | Pruebas automáticas; devuelve 77 si no hay Vulkan |
@@ -55,6 +56,9 @@ ffmpeg -i video.mp4 -frames:v 3 f%d.ppm
 
 ```bash
 ./build/fgtool probar --validacion
+```
+```bash
+./build/fgtool probar --motor fsr3 --validacion
 ```
 
 Necesita la capa de validación de Khronos. En macOS con Homebrew puede hacer falta `DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib`.

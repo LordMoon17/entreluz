@@ -6,19 +6,38 @@ Estado: fase 1. Lo marcado como **[medido]** tiene datos en [resultados.md](resu
 
 Dar a Windows 11 ARM64 en Mac una función equivalente a la interpolación de fotogramas de MetalFX: mostrar un fotograma creado entre cada dos que dibuja el juego.
 
-No es una adaptación de MetalFX. Ese código es cerrado y depende de Metal, que no existe en Windows. Aquí se busca el mismo efecto con una implementación propia.
+No es una adaptación de MetalFX. Ese código es cerrado y depende de Metal, que no existe en Windows. Aquí se busca el mismo efecto con AMD FSR 3, que es abierto, y código propio.
 
 ## Qué recibe cada sistema
 
-| Entrada | MetalFX | FSR 3 | Entreluz |
+| Entrada | MetalFX | FSR 3 en un juego integrado | Entreluz |
 |---|:---:|:---:|:---:|
 | Color anterior y actual | Sí | Sí | **Sí** |
-| Profundidad | Sí | Sí | No disponible |
-| Vectores de movimiento del juego | Sí | Sí, más flujo óptico | No disponible |
+| Profundidad | Sí | Sí | **Estimada** |
+| Vectores de movimiento del juego | Sí | Sí, más flujo óptico | **Estimados** |
 | Datos de cámara y tiempo entre fotogramas | Sí | Sí | Solo el tiempo |
 | Interfaz por separado | Opcional | Opcional | No disponible |
 
 MetalFX y FSR 3 se integran **dentro** del juego. Un juego sin integrar solo entrega la imagen terminada, así que el movimiento hay que deducirlo de los píxeles. Por eso la calidad esperable es menor, sobre todo en bordes, transparencias e interfaz.
+
+## Decisión: FSR 3 como base
+
+Se midieron los dos caminos con las mismas escenas **[medido]**:
+
+| | FSR 3 con datos estimados | Algoritmo propio |
+|---|---|---|
+| Giros de cámara y patrones repetidos | **Aguanta** | Se rompe |
+| Interfaz fija y cables finos | Pierde detalle | **Mejor** |
+| Destellos | Los toma por un corte | **Los resuelve** |
+| Coste a 1080p en macOS | 4,3 ms | **2,8 ms** |
+| Requisitos de la GPU | Subgrupos de 32 o 64, operaciones atómicas en imágenes | **Vulkan 1.1** |
+
+**Se elige FSR 3**, y el algoritmo propio queda como opción barata. Los dos se manejan igual desde el resto del programa, así que cambiar de uno a otro no afecta a la capa.
+
+FSR 3 espera datos del juego. Sin ellos se comporta casi como una mezcla. Por eso Entreluz los estima en una pasada propia antes de empezar:
+
+- **Movimiento:** el flujo óptico de AMD da un vector por bloque de 8×8. Cada píxel elige el que mejor le encaja entre los cuatro más cercanos y el vector cero.
+- **Profundidad:** es una suposición. Lo que se mueve más se considera más cercano, y un píxel con textura que no cambia junto a un fondo en movimiento se considera interfaz y va delante.
 
 ## Decisión: capa de Vulkan
 
@@ -42,17 +61,29 @@ La capa solo actúa en juegos que usen Vulkan, de forma nativa o a través de DX
 flowchart LR
     J[Juego] -->|vkQueuePresentKHR| C[Capa Entreluz]
     C --> E[Copia del fotograma]
-    E --> P[Pirámide de luminancia]
-    P --> F[Flujo simétrico]
-    F --> D{¿Corte de escena?}
-    D -->|No| S[Síntesis]
-    D -->|Sí| R[Repetir el anterior]
+    E --> P[Flujo óptico de FSR 3]
+    P --> D{¿Corte de escena?}
+    D -->|No| F[Estimar movimiento y profundidad]
+    F --> S[Interpolación de FSR 3]
+    D -->|Sí| R[Repetir un fotograma real]
     S --> M[Presentar intermedio]
     R --> M
     M --> N[Presentar real]
 ```
 
-### Interpolador (hecho)
+### FSR 3 (hecho, es la base)
+
+Los shaders son los de AMD sin cambios. La parte de CPU está escrita de nuevo en `src/fsr3`, con el mismo orden que el SDK:
+
+1. **Flujo óptico:** luminancia, pirámide de 7 niveles, histogramas para detectar cortes, y búsqueda y filtrado por nivel.
+2. **Estimación** de movimiento y profundidad, propia.
+3. **Preparación:** proyecta la profundidad al fotograma anterior y al intermedio.
+4. **Campos de vectores:** lleva los vectores estimados y los del flujo óptico al instante intermedio y marca lo que queda tapado.
+5. **Interpolación y relleno** de los huecos con una versión reducida de la imagen.
+
+Diferencia con el SDK: guarda los dos últimos fotogramas en huecos alternos, así que se ahorra una copia.
+
+### Motor propio (hecho, alternativa)
 
 1. **Pirámide.** Luminancia a la mitad de resolución y sucesivas reducciones hasta que el lado corto baja de 64 píxeles.
 2. **Flujo simétrico.** Para cada celda del fotograma *intermedio*, se busca el desplazamiento `h` que hace coincidir `anterior(p − h)` con `actual(p + h)`. Va del nivel más pequeño al más grande. No deja huecos, pero puede "esquivar" objetos finos.
@@ -73,16 +104,16 @@ Los juegos x64 corren traducidos por Prism. La capa puede ser x64 o ARM64EC; la 
 
 ## Coste
 
-- A 1080p: **2,8 ms** por fotograma generado y 28 MiB **[medido en macOS]**. En Windows usa otro controlador y puede ser muy distinto.
+- A 1080p: **4,3 ms** por fotograma generado y 59 MiB con FSR 3; 2,8 ms y 28 MiB con el motor propio **[medido en macOS]**. En Windows usa otro controlador y puede ser muy distinto.
 - La GPU es la misma que dibuja el juego, así que **los FPS renderizados bajan**.
 
 Ejemplo **[estimado]** para un juego limitado por la GPU y suponiendo en Windows el mismo coste que en macOS:
 
 | Sin generación | Renderizados con generación | Mostrados |
 |---:|---:|---:|
-| 81 | 66 | 132 |
-| 60 | 51 | 103 |
-| 40 | 36 | 72 |
+| 81 | 60 | 120 |
+| 60 | 48 | 95 |
+| 40 | 34 | 68 |
 
 El límite real es la pantalla. Si Windows la usa a 60 Hz, mostrar más de 60 no aporta nada. Con 120 Hz, lo razonable es fijar el juego a 60 y mostrar 120.
 
@@ -92,9 +123,9 @@ Para crear el intermedio hay que esperar al siguiente fotograma real, y este se 
 
 | FPS renderizados | Latencia añadida [estimado] |
 |---:|---:|
-| 60 | ≈ 11 ms |
-| 40 | ≈ 15 ms |
-| 30 | ≈ 19 ms |
+| 60 | ≈ 13 ms |
+| 40 | ≈ 17 ms |
+| 30 | ≈ 21 ms |
 
 La generación de fotogramas mejora la fluidez, **no la respuesta del mando**, que empeora un poco. Apple recomienda al menos 30 FPS antes de interpolar. Aquí se empezará con 50 o más, porque no hay vectores del juego.
 
@@ -102,10 +133,11 @@ La generación de fotogramas mejora la fluidez, **no la respuesta del mando**, q
 
 | Situación | Qué se verá | Estado |
 |---|---|---|
-| Rejas y patrones repetidos | Barrotes que desaparecen | **Confirmado** |
-| Cables y cuerdas finos | Bordes mordidos | **Confirmado** |
+| Cables y cuerdas finos | Salen a trozos | **Confirmado** |
+| Interfaz muy pequeña | Se pierde algún detalle, como el punto de una mira | **Confirmado** |
+| Destellos | Unos fotogramas sin interpolar | **Confirmado** |
 | Humo, chispas, cristal | Deformaciones donde se cruzan | **Confirmado** |
-| Giros rápidos | Columnas lejanas rotas | **Confirmado** |
+| Rejas y patrones repetidos | Barrotes con muescas | **Confirmado** |
 | Borde de la pantalla | Contenido nuevo impreciso | Esperado |
 | Interfaz animada | Posible temblor | Sin medir |
 | Corte de cámara | Se repite un fotograma | Detectado en 2 de 2 escenas |
@@ -115,7 +147,7 @@ La generación de fotogramas mejora la fluidez, **no la respuesta del mando**, q
 | Riesgo | Medida |
 |---|---|
 | Un trabajo largo cuelga la GPU | Pasos cortos y de tamaño fijo; espera máxima de 5 s en la herramienta; primero se mide sin juego |
-| Lectura de memoria no mapeada | Solo se leen imágenes, con muestreo recortado al borde; no hay punteros ni búferes en los shaders |
+| Lectura de memoria no mapeada | Los shaders propios recortan al borde. Los de AMD **leen fuera de la imagen** en los bordes y esperan un cero, como garantiza Direct3D; `fgtool` activa `robustImageAccess` cuando el controlador lo ofrece |
 | Mal ritmo: más FPS pero a tirones | Medir intervalos, no solo la media; parar si empeora |
 | Conflicto con antitrampas | No usar en juegos con antitrampas o en línea competitivos |
 | Bloqueo entre hilos en la cola | Primera versión de la capa sin interpolar, solo de paso |
@@ -123,7 +155,7 @@ La generación de fotogramas mejora la fluidez, **no la respuesta del mando**, q
 ## Lo que no se promete
 
 - Que un juego gane FPS renderizados: **los pierde**.
-- Calidad igual a MetalFX, FSR 3 o DLSS, que reciben datos del juego.
+- Calidad igual a MetalFX, DLSS o FSR 3 integrado en el juego, que reciben los datos de verdad.
 - Menor latencia.
 - Compatibilidad con cualquier juego, HDR o varias pantallas.
 - Un buen resultado partiendo de 30 FPS o menos.
