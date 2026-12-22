@@ -7,7 +7,7 @@
 La interpolación se basa en **AMD FSR 3.1.4**, de código abierto. Entreluz estima los datos que normalmente le daría el juego: el movimiento y la profundidad.
 
 > [!WARNING]
-> **Todavía no se puede usar en un juego.** Hoy existe el interpolador, medido fuera de línea en macOS y en Windows con la GPU de Apple. La capa que lo conecta con los juegos ya se carga, mide y copia fotogramas, pero **todavía no genera ninguno** aunque ya se ha ejecutado en uno, PEAK, sin cierres.
+> **Todavía no se puede usar en un juego.** Hoy existe el interpolador, medido fuera de línea en macOS y en Windows con la GPU de Apple. La capa que lo conecta con los juegos ya se carga, mide y copia fotogramas, pero **todavía no genera ninguno**. Se ha probado en una partida de PEAK, sin cierres.
 
 ![Motor propio, FSR 3 y fotograma real](docs/imagenes/comparacion-motores.jpg)
 *Giro de cámara, reja y cables. Izquierda: primer algoritmo propio. Centro: FSR 3 con datos estimados. Derecha: el fotograma real.*
