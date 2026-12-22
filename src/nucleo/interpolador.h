@@ -16,12 +16,12 @@ namespace fg {
 
 struct Ajustes {
     uint32_t ancho = 0, alto = 0;
-    int radioGrueso = 4;            // busqueda en el nivel mas pequeno
+    int radioGrueso = 3;            // busqueda en el nivel mas pequeno
     int radioFino = 1;              // busqueda en los demas
-    float suavidad = 0.0015f;       // penaliza alejarse de la prediccion
-    float sesgoCelda = 0.002f;      // prefiere el flujo interpolado
+    float suavidad = 0.003f;        // penaliza alejarse de la prediccion
+    float frenoMovimiento = 0.0003f; // entre dos vectores iguales de buenos, el corto
     float umbralQuieto = 0.004f;    // diferencia que se considera "no se mueve"
-    float umbralCorte = 0.45f;      // error de flujo / contraste
+    float umbralCorte = 0.5f;       // parte de la textura sin explicar
 };
 
 class Interpolador {

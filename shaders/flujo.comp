@@ -8,25 +8,52 @@
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(binding = 0) uniform sampler2D anterior;
 layout(binding = 1) uniform sampler2D actual;
-layout(binding = 2) uniform sampler2D padre;    // xy = h, z = coste
+layout(binding = 2) uniform sampler2D padre;    // xy = h, z = residuo, w = contraste
 layout(binding = 4, rgba16f) uniform writeonly image2D salida;
 
+const float PESO_BRILLO = 0.15;
 const float COSTE_FUERA = 0.03;  // muestra sin pareja: ni premia ni descarta
 
 vec2 centro, inv;
 
+// 32 muestras en tablero de ajedrez: la mitad de lecturas, casi el mismo acierto.
+const int N = 32;
+vec2 punto(int i) { int y = i >> 2; return centro + vec2((i & 3) * 2 + (y & 1), y) - 3.5; }
+
+float dif[N];
+
+// Diferencia media tras descontar casi todo el cambio de brillo del bloque:
+// asi un destello o un fundido no se confunden con movimiento.
+float residuo;  // parte del ultimo coste debida solo a la textura
+
 float coste(vec2 h) {
-    float s = 0.0;
-    for (int y = 0; y < 8; y++)
-    for (int x = 0; x < 8; x++) {
-        vec2 q = centro + vec2(x, y) - 3.5;
+    float media = 0.0, n = 0.0;
+    for (int i = 0; i < N; i++) {
+        vec2 q = punto(i);
         vec2 a = (q - h) * inv, b = (q + h) * inv;
         bool dentro = all(greaterThanEqual(min(a, b), vec2(0.0))) &&
                       all(lessThanEqual(max(a, b), vec2(1.0)));
-        s += dentro ? abs(textureLod(anterior, a, 0.0).r - textureLod(actual, b, 0.0).r)
-                    : COSTE_FUERA;
+        dif[i] = dentro ? textureLod(anterior, a, 0.0).r - textureLod(actual, b, 0.0).r : 9.0;
+        if (dentro) { media += dif[i]; n += 1.0; }
     }
-    return s / 64.0;
+    media /= max(n, 1.0);
+    float s = COSTE_FUERA * (float(N) - n);
+    for (int i = 0; i < N; i++)
+        if (dif[i] < 8.0) s += abs(dif[i] - media);
+    residuo = s / float(N);
+    return residuo + PESO_BRILLO * abs(media) + pc.ajuste.y * length(h);
+}
+
+// Cuanta textura tiene el bloque: referencia para saber si un coste es alto.
+float contraste() {
+    float l[N], media = 0.0, s = 0.0;
+    for (int i = 0; i < N; i++) {
+        vec2 uv = (punto(i)) * inv;
+        l[i] = textureLod(actual, uv, 0.0).r;
+        media += l[i] / float(N);
+    }
+    for (int i = 0; i < N; i++) s += abs(l[i] - media);
+    return s / float(N);
 }
 
 void main() {
@@ -43,6 +70,7 @@ void main() {
             ivec2 q = clamp(celda / 2 + vecinos[i], ivec2(0), pc.tamPadre - 1);
             vec2 h = round(texelFetch(padre, q, 0).xy * 2.0);
             if (i == 0) prediccion = h;
+            if (h == mejor) continue;  // los padres suelen repetirse
             float c = coste(h);
             if (c < cMejor) { cMejor = c; mejor = h; }
         }
@@ -68,5 +96,6 @@ void main() {
         vec2 d = 0.5 * vec2(izq - der, arr - aba) / max(curva, vec2(1e-5));
         mejor += clamp(d, vec2(-0.5), vec2(0.5)) * step(vec2(1e-4), curva);
     }
-    imageStore(salida, celda, vec4(mejor, cMejor, 0.0));
+    coste(mejor);  // deja en residuo el del vector elegido
+    imageStore(salida, celda, vec4(mejor, residuo, contraste()));
 }

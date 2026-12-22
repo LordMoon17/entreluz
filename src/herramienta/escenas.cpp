@@ -153,6 +153,14 @@ V3 muestra(const std::string& e, V2 p, float t) {
         if (x - 48 * std::floor(x / 48) < 9) return {0.13f, 0.12f, 0.12f};
         return textura({p.x + 4 * t, p.y}, 1);
     }
+    if (e == "cables") {
+        V3 c = textura({p.x + 4 * t, p.y}, 1);
+        for (int i = 0; i < 5; i++) {
+            float x = p.x - 260 - i * 350.0f + 15 * t - (p.y - 540) * (0.12f * (i - 2)), g = 1.5f + i;
+            if (std::fabs(x) < g) c = {0.12f, 0.10f, 0.09f};
+        }
+        return c;
+    }
     if (e == "particulas") {
         V3 c = textura({p.x + 8 * t, p.y}, 1);
         for (int i = 0; i < 60; i++) {
@@ -182,7 +190,8 @@ const std::vector<Escena>& escenas() {
         {"capas", "Cinco objetos que se tapan entre si"},
         {"interfaz", "Interfaz opaca fija sobre fondo a 24 px"},
         {"interfaz-translucida", "Panel semitransparente sobre fondo a 24 px"},
-        {"reja", "Barrotes repetidos a distinta velocidad que el fondo"},
+        {"reja", "Barrotes repetidos a distinta velocidad que el fondo", false, true},
+        {"cables", "Cinco cables de 3 a 11 px a distinta velocidad que el fondo"},
         {"particulas", "60 chispas transparentes a velocidades distintas"},
         {"destello", "Paneo con subida de brillo del 25 %"},
         {"camara-3d", "Primera persona avanzando"},

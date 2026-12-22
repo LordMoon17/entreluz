@@ -190,11 +190,11 @@ bool Interpolador::crear(VkPhysicalDevice fisico, VkDevice dispositivo, const Ta
     salida_ = nueva(total.width, total.height, f8, alm | sal);
     corte_ = nueva(1, 1, fV, alm | sal);
 
-    // Nivel 0 = mitad de resolucion. Se baja hasta que el lado corto ronda 16 pixeles.
+    // Nivel 0 = mitad de resolucion. Se baja hasta que el lado corto ronda 34-63 pixeles.
     std::vector<VkExtent2D> tam;
     for (VkExtent2D t = mitad(total);; t = mitad(t)) {
         tam.push_back(t);
-        if (std::min(t.width, t.height) < 32 || tam.size() == 7) break;
+        if (std::min(t.width, t.height) < 64 || tam.size() == 7) break;
     }
     niveles_ = uint32_t(tam.size());
     for (VkExtent2D t : tam) {
@@ -218,15 +218,12 @@ bool Interpolador::crear(VkPhysicalDevice fisico, VkDevice dispositivo, const Ta
             const VkExtent2D gp = grueso ? VkExtent2D{} : imagenes_[flujo_[k + 1]].tam;
             bien &= paso(lista, Flujo, {luma_[ant][k], luma_[n][k], padre}, crudo_[k], tam[k], gp,
                          grueso ? ajustes.radioGrueso : ajustes.radioFino,
-                         (grueso ? kSinPadre : 0) | (k == 0 ? kSubpixel : 0), ajustes.suavidad);
+                         (grueso ? kSinPadre : 0) | (k == 0 ? kSubpixel : 0), ajustes.suavidad, ajustes.frenoMovimiento);
             bien &= paso(lista, Mediana, {crudo_[k]}, flujo_[k], imagenes_[crudo_[k]].tam);
         }
-        // Rejilla con unas 500 celdas: bastan para decidir y cuestan muy poco.
-        const uint32_t k = std::min(3u, niveles_ - 1);
-        bien &= paso(lista, Corte, {crudo_[k], luma_[n][k], luma_[ant][k]}, corte_, imagenes_[crudo_[k]].tam, {}, 0, 0,
-                     ajustes.umbralCorte);
+        bien &= paso(lista, Corte, {crudo_[0]}, corte_, imagenes_[crudo_[0]].tam, {}, 0, 0, ajustes.umbralCorte);
         bien &= paso(lista, Sintesis, {color_[ant], color_[n], flujo_[0], corte_}, salida_, total,
-                     imagenes_[flujo_[0]].tam, 0, 0, ajustes.sesgoCelda, ajustes.umbralQuieto);
+                     imagenes_[flujo_[0]].tam, 0, 0, ajustes.umbralQuieto);
         if (!bien) return false;
     }
     return true;
