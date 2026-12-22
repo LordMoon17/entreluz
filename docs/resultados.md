@@ -23,14 +23,14 @@ Medidos el 21 de diciembre de 2026 en un M3 Pro con **macOS y MoltenVK 1.4.2**. 
 | camara-3d | 42,1 | 31,6 | 28,1 | 0,9916 | 0,9263 | 26,0 | 17,1 |
 | camara-3d-giro | 33,6 | 23,6 | 20,7 | 0,9688 | 0,8386 | 16,9 | 11,6 |
 
-Intercuadro supera a la mezcla simple en todas las escenas con movimiento **menos en la reja**, donde pierde en PSNR y en el peor bloque.
+Entreluz supera a la mezcla simple en todas las escenas con movimiento **menos en la reja**, donde pierde en PSNR y en el peor bloque.
 
 Los datos completos están en [calidad-1080p.csv](../resultados/calidad-1080p.csv).
 
 ### Fallos que se ven
 
 ![Cables](imagenes/cables.jpg)
-*Mezcla, Intercuadro y real. El cable de 3 píxeles sale mordido.*
+*Mezcla, Entreluz y real. El cable de 3 píxeles sale mordido.*
 
 ![Partículas](imagenes/particulas.jpg)
 *Las chispas que se cruzan con otra se deforman.*

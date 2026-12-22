@@ -1,20 +1,20 @@
-# Intercuadro
+# Entreluz
 
 **Generación de fotogramas experimental y abierta para Windows 11 ARM64 en Mac con GPU de Apple.**
 
-Crea un fotograma intermedio entre cada dos que dibuja el juego, para que el movimiento se vea más fluido. Funciona solo con las imágenes finales, así que está pensado para juegos que no tienen esta función.
+*Entreluz* es la luz que hay entre dos fotogramas. Crea uno nuevo entre cada dos que dibuja el juego, para que el movimiento se vea más fluido. Funciona solo con las imágenes finales, así que está pensado para juegos que no tienen esta función.
 
 > [!WARNING]
 > **Fase 1 de 4: todavía no se puede usar en un juego.** Hoy existe el interpolador, medido fuera de línea en macOS. La capa que lo conecta con los juegos de Windows está diseñada, pero no programada.
 
-![Mezcla simple, Intercuadro y fotograma real](docs/imagenes/camara-3d-giro.jpg)
-*Giro rápido de cámara. Izquierda: mezclar los dos fotogramas. Centro: Intercuadro. Derecha: el fotograma real.*
+![Mezcla simple, Entreluz y fotograma real](docs/imagenes/camara-3d-giro.jpg)
+*Giro rápido de cámara. Izquierda: mezclar los dos fotogramas. Centro: Entreluz. Derecha: el fotograma real.*
 
 ## Resultados medidos
 
 Escenas sintéticas a 1920×1080, comparadas con el fotograma intermedio **real**. Más dB es mejor.
 
-| Escena | Intercuadro | Mezcla simple | Repetir fotograma |
+| Escena | Entreluz | Mezcla simple | Repetir fotograma |
 |---|---:|---:|---:|
 | Primera persona, avanzando | **42,1 dB** | 31,6 dB | 28,1 dB |
 | Primera persona, giro rápido | **33,6 dB** | 23,6 dB | 20,8 dB |

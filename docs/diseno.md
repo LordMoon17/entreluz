@@ -10,7 +10,7 @@ No es una adaptación de MetalFX. Ese código es cerrado y depende de Metal, que
 
 ## Qué recibe cada sistema
 
-| Entrada | MetalFX | FSR 3 | Intercuadro |
+| Entrada | MetalFX | FSR 3 | Entreluz |
 |---|:---:|:---:|:---:|
 | Color anterior y actual | Sí | Sí | **Sí** |
 | Profundidad | Sí | Sí | No disponible |
@@ -40,7 +40,7 @@ La capa solo actúa en juegos que usen Vulkan, de forma nativa o a través de DX
 
 ```mermaid
 flowchart LR
-    J[Juego] -->|vkQueuePresentKHR| C[Capa Intercuadro]
+    J[Juego] -->|vkQueuePresentKHR| C[Capa Entreluz]
     C --> E[Copia del fotograma]
     E --> P[Pirámide de luminancia]
     P --> F[Flujo simétrico]
