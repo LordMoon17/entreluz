@@ -583,12 +583,15 @@ static int real(const char* registro) {
     printf("vkCreateInstance: %d\n", r);
     if (r != VK_SUCCESS) return 77;
 #define I(n) const auto n = (PFN_##n)gipa(ins, #n)
-    I(vkEnumeratePhysicalDevices); I(vkGetPhysicalDeviceMemoryProperties); I(vkCreateDevice); I(vkGetDeviceProcAddr);
+    I(vkEnumeratePhysicalDevices); I(vkGetPhysicalDeviceMemoryProperties); I(vkGetPhysicalDeviceProperties); I(vkCreateDevice); I(vkGetDeviceProcAddr);
     I(vkDestroySurfaceKHR); I(vkDestroyInstance); I(vkGetPhysicalDeviceSurfaceSupportKHR); I(vkEnumerateDeviceExtensionProperties);
     uint32_t n = 1;
     VkPhysicalDevice f{};
     vkEnumeratePhysicalDevices(ins, &n, &f);
     if (!f) { puts("sin GPU"); vkDestroyInstance(ins, nullptr); return 77; }
+    VkPhysicalDeviceProperties prop;
+    vkGetPhysicalDeviceProperties(f, &prop);
+    const bool porCpu = prop.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU;
     VkSurfaceKHR sup{};
 #ifdef _WIN32
     I(vkCreateWin32SurfaceKHR);
@@ -771,7 +774,8 @@ static int real(const char* registro) {
         if (seg[0]) printf("sin generar: %.1f FPS dibujados\n", dib[0]);
         if (strcmp(modo, "auto")) comprobar(seg[1] > 0 && mos[1] > 1.8 * dib[1], "se muestran intermedios");
         if (!strcmp(modo, "prueba")) comprobar(seg[0] > 0, "alterna tramos con y sin generar");
-        if (seg[1]) comprobar(retraso / seg[1] < 60, "no se forma cola");
+        // Sin GPU, generar tarda mas que un fotograma: el retraso no dice nada de la capa
+        if (seg[1] && !porCpu) comprobar(retraso / seg[1] < 60, "no se forma cola");
         int buenas = 0, vistas = 0;
         for (int k = 1; k <= 6; ++k) {
             Ppm a2, g, b2;
@@ -785,6 +789,17 @@ static int real(const char* registro) {
         }
         if (strcmp(modo, "auto")) comprobar(vistas > 0 && buenas == vistas, "los intermedios quedan a medio camino entre los reales");
         return g_fallos != 0;
+    }
+    if (!strcmp(modo, "paso") && !trabajo) {
+        // Sin nada que calcular, FIFO deja pasar una imagen por refresco: son los Hz de verdad
+        double hz = 0;
+        std::istringstream lineas(t);
+        for (std::string l; std::getline(lineas, l);) {
+            double s = 0, fps = 0;
+            if (sscanf(l.c_str(), "%lf\t%lf", &s, &fps) == 2 && (!hz || fps < hz)) hz = fps;
+        }
+        printf("pantalla: %.0f imagenes por segundo\n", hz);
+        comprobar(hz >= 90, "la pantalla es bastante rapida para generar (90 o mas)");
     }
     if (!strcmp(modo, "alterna"))
         comprobar(t.find("total sin copia") != t.npos && t.find("total con copia") != t.npos, "alterna tramos con y sin copia");

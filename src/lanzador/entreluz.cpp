@@ -1,6 +1,6 @@
 // entreluz.exe [--modo MODO] <programa> [argumentos]
 // Abre el programa con la capa de Entreluz activada solo para el y sus hijos.
-// Sin --modo, se lee de "modo.txt", junto a este .exe: no | paso | copia | alterna.
+// Sin --modo, se lee de "modo.txt", junto a este .exe. Los modos estan en src/capa/capa.cpp.
 //   En Steam:  "D:\Entreluz-capa\entreluz.exe" "C:\...\jugar.exe" %command% -force-vulkan
 // No toca el registro, el controlador ni los archivos del juego. Si algo falla al
 // preparar la capa, el programa se abre igualmente, sin ella.
@@ -26,6 +26,8 @@ static const wchar_t* saltar(const wchar_t* p) {
     return p;
 }
 
+constexpr const char* kModos[] = {"alterna", "copia", "paso", "auto", "genera", "prueba"};
+
 static bool existe(const wstring& r) { return GetFileAttributesW(r.c_str()) != INVALID_FILE_ATTRIBUTES; }
 
 static wstring leerModo(const wstring& ruta) {
@@ -34,7 +36,7 @@ static wstring leerModo(const wstring& ruta) {
         const size_t n = fread(b, 1, sizeof b - 1, f);
         fclose(f);
         std::string s(b, n);
-        for (const char* m : {"alterna", "copia", "paso"})
+        for (const char* m : kModos)
             if (s.rfind(m, 0) == 0) return wstring(m, m + strlen(m));
     }
     return L"no";
@@ -55,7 +57,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         resto = saltar(valor);
         modo.assign(valor, resto);
         while (!modo.empty() && (modo.back() == L' ' || modo.back() == L'\t')) modo.pop_back();
-        if (modo != L"paso" && modo != L"copia" && modo != L"alterna") modo = L"no";
+        bool vale = false;
+        for (const char* m : kModos) vale |= modo == wstring(m, m + strlen(m));
+        if (!vale) modo = L"no";
     }
     if (!*resto) {
         MessageBoxW(nullptr, (L"Falta el programa. Modo actual: " + modo).c_str(), L"Entreluz", MB_ICONINFORMATION);
@@ -78,6 +82,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         SetEnvironmentVariableW(L"VK_INSTANCE_LAYERS", sumar(L"VK_LAYER_ENTRELUZ_fotogramas", variable(L"VK_INSTANCE_LAYERS")).c_str());
         SetEnvironmentVariableW(L"ENTRELUZ_MODO", modo.c_str());
         SetEnvironmentVariableW(L"ENTRELUZ_REGISTRO", registro.c_str());
+        if (modo == L"prueba") {  // seis trios de imagenes para revisar la calidad: unos 110 MB a 1080p
+            const wstring capturas = registros + fecha + L"-capturas";
+            if (CreateDirectoryW(capturas.c_str(), nullptr)) SetEnvironmentVariableW(L"ENTRELUZ_CAPTURAS", capturas.c_str());
+        }
     } else if (modo != L"no") modo = L"faltan-archivos";
 
     wstring linea(resto);
