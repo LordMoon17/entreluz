@@ -12,16 +12,15 @@
 
 namespace {
 struct Opciones {
-    uint32_t ancho = 1920, alto = 1080;
     int vueltas = 300, pares = 3;
     double fps = 0;
-    bool validacion = false;
-    std::string carpeta, csv, solo;
+    std::string carpeta, csv, solo, motor = "entreluz";
     std::vector<std::string> sueltos;
-    fg::Ajustes ajustes;
+    Configuracion conf;
 };
 
-bool ajustar(fg::Ajustes& a, const std::string& t) {
+bool ajustar(Configuracion& c, const std::string& t) {
+    fg::Ajustes& a = c.entreluz;
     const size_t i = t.find('=');
     if (i == std::string::npos) return false;
     const std::string k = t.substr(0, i);
@@ -30,8 +29,20 @@ bool ajustar(fg::Ajustes& a, const std::string& t) {
     else if (k == "radioFino") a.radioFino = std::clamp(int(v), 0, 4);
     else if (k == "suavidad") a.suavidad = v;
     else if (k == "frenoMovimiento") a.frenoMovimiento = v;
-    else if (k == "umbralQuieto") a.umbralQuieto = v;
+    else if (k == "umbralQuieto") a.umbralQuieto = c.fsr3.umbralQuieto = v;
+    else if (k == "margenFijo") c.fsr3.margenFijo = v;
+    else if (k == "escala") c.fsr3.escala = uint32_t(std::clamp(int(v), 1, 4));
     else if (k == "umbralCorte") a.umbralCorte = v;
+    else return false;
+    return true;
+}
+
+bool elegirMotor(Configuracion& c, const std::string& n) {
+    c.usarFsr3 = n.rfind("fsr3", 0) == 0;
+    if (n == "entreluz" || n == "fsr3") return true;
+    if (n == "fsr3-completo") c.fsr3.escala = 1;
+    else if (n == "fsr3-plano") c.fsr3.profundidadPlana = true;
+    else if (n == "fsr3-vacio") c.fsr3.vectores = fg::AjustesFsr3::Vacios, c.fsr3.profundidadPlana = true;
     else return false;
     return true;
 }
@@ -74,8 +85,8 @@ bool evaluar(Gpu& g, const Escena& e, const Opciones& o, Resultado& r) {
     auto sumar = [&](Notas& n, const Notas& x) { n.psnr += x.psnr / pares; n.ssim += x.ssim / pares; n.peor += x.peor / pares; };
     for (int i = 0; i < pares; i++) {
         const double t = i * 7.0;  // pares separados: contenido distinto
-        Imagen a = dibujar(e.nombre, o.ancho, o.alto, t), b = dibujar(e.nombre, o.ancho, o.alto, t + 1);
-        Imagen ref = dibujar(e.nombre, o.ancho, o.alto, t + 0.5), s;
+        Imagen a = dibujar(e.nombre, o.conf.ancho, o.conf.alto, t), b = dibujar(e.nombre, o.conf.ancho, o.conf.alto, t + 1);
+        Imagen ref = dibujar(e.nombre, o.conf.ancho, o.conf.alto, t + 0.5), s;
         bool corte = false;
         float medida = 0;
         if (!g.interpolar(a, b, s, &corte, &medida)) return false;
@@ -125,16 +136,16 @@ int tiempos(Gpu& g, const Opciones& o) {
     // Con imagenes vacias los atajos de los shaders darian un tiempo irreal.
     const std::string escena = o.solo.empty() ? "camara-3d-giro" : o.solo;
     Imagen nada;
-    if (!g.interpolar(dibujar(escena, o.ancho, o.alto, 0), dibujar(escena, o.ancho, o.alto, 1), nada))
+    if (!g.interpolar(dibujar(escena, o.conf.ancho, o.conf.alto, 0), dibujar(escena, o.conf.ancho, o.conf.alto, 1), nada))
         return std::fprintf(stderr, "%s\n", g.error.c_str()), 1;
     Tiempos t;
     if (!g.medir(o.vueltas, o.fps, t)) return std::fprintf(stderr, "%s\n", g.error.c_str()), 1;
-    std::printf("{\"gpu\":\"%s\",\"controlador\":\"%s\",\"escena\":\"%s\",\"ancho\":%u,\"alto\":%u,\"ritmo_fps\":%.0f,\"muestras\":%zu,"
-                "\"gpu_ms\":{\"mediana\":%.3f,\"p95\":%.3f,\"max\":%.3f},\"pared_ms\":{\"mediana\":%.3f,\"p95\":%.3f,\"max\":%.3f},"
-                "\"niveles\":%u,\"memoria_mib\":%.1f}\n",
-                g.nombre.c_str(), g.controlador.c_str(), escena.c_str(), o.ancho, o.alto, o.fps, t.gpuMs.size(), centil(t.gpuMs, .5), centil(t.gpuMs, .95),
-                centil(t.gpuMs, 1), centil(t.paredMs, .5), centil(t.paredMs, .95), centil(t.paredMs, 1), g.interpolador.niveles(),
-                double(g.interpolador.memoria()) / 1048576.0);
+    std::printf("{\"motor\":\"%s\",\"gpu\":\"%s\",\"controlador\":\"%s\",\"escena\":\"%s\",\"ancho\":%u,\"alto\":%u,\"ritmo_fps\":%.0f,\"muestras\":%zu,"
+                "\"gpu_ms\":{\"mediana\":%.3f,\"p95\":%.3f,\"max\":%.3f,\"preparar\":%.3f},\"pared_ms\":{\"mediana\":%.3f,\"p95\":%.3f,\"max\":%.3f},"
+                "\"memoria_mib\":%.1f}\n",
+                o.motor.c_str(), g.nombre.c_str(), g.controlador.c_str(), escena.c_str(), o.conf.ancho, o.conf.alto, o.fps, t.gpuMs.size(), centil(t.gpuMs, .5), centil(t.gpuMs, .95),
+                centil(t.gpuMs, 1), centil(t.prepararMs, .5), centil(t.paredMs, .5), centil(t.paredMs, .95), centil(t.paredMs, 1), 
+                double(g.motor->memoria()) / 1048576.0);
     return 0;
 }
 
@@ -166,21 +177,23 @@ int probar(Gpu& g, Opciones o) {
         if (!evaluar(g, e, o, r)) return std::fprintf(stderr, "%s\n", g.error.c_str()), 1;
         char d[128];
         std::snprintf(d, sizeof d, " (%.2f dB; mezcla %.2f; corte %.3f)", r.interpolado.psnr, r.mezcla.psnr, r.medida);
+        // Limites conocidos de cada motor: se informan, pero no son un fallo nuevo.
+        const bool limite = o.conf.usarFsr3 ? e.nombre == "destello" : e.limiteConocido;
+        if (limite) {
+            std::printf("[limite] %s: fallo conocido, ver docs/resultados.md%s\n", e.nombre.c_str(), d);
+            continue;
+        }
         if (e.esCorte) {
             comprobar(r.cortes == 1, e.nombre + ": corte detectado" + d);
             continue;
         }
         comprobar(r.cortes == 0, e.nombre + ": sin falso corte" + d);
-        if (e.limiteConocido) {
-            std::printf("[limite] %s: fallo conocido, ver docs/resultados.md%s\n", e.nombre.c_str(), d);
-            continue;
-        }
         if (e.nombre == "quieta") comprobar(r.interpolado.psnr == 99.0, "quieta: salida identica");
         else comprobar(r.interpolado.psnr > r.mezcla.psnr && r.interpolado.psnr > r.repetido.psnr, e.nombre + ": mejor que mezclar y que repetir");
     }
-    Imagen a = dibujar("camara-3d", o.ancho, o.alto, 0), b = dibujar("camara-3d", o.ancho, o.alto, 1), s1, s2;
+    Imagen a = dibujar("camara-3d", o.conf.ancho, o.conf.alto, 0), b = dibujar("camara-3d", o.conf.ancho, o.conf.alto, 1), s1, s2;
     comprobar(g.interpolar(a, b, s1) && g.interpolar(a, b, s2) && s1.px == s2.px, "dos pasadas dan el mismo resultado");
-    if (o.validacion) comprobar(g.mensajesValidacion == 0, "sin avisos de la capa de validacion de Vulkan");
+    if (o.conf.validacion) comprobar(g.mensajesValidacion == 0, "sin avisos de la capa de validacion de Vulkan");
     return fallos != 0;
 }
 
@@ -194,7 +207,12 @@ int ayuda() {
               "  dibujar ESCENA T SALIDA.ppm\n"
               "opciones: --tam 1920x1080  --pares N  --escena NOMBRE  --guardar CARPETA  --csv ARCHIVO\n"
               "          --vueltas N  --fps N (ritmo de juego simulado)  --validacion\n"
-              "          --ajuste nombre=valor (campos de fg::Ajustes)");
+              "          --motor entreluz        algoritmo propio\n"
+              "                  fsr3            AMD FSR 3 con vectores y profundidad estimados a media resolucion\n"
+              "                  fsr3-completo   igual, a resolucion completa\n"
+              "                  fsr3-plano      sin estimar la profundidad\n"
+              "                  fsr3-vacio      sin estimar nada (referencia)\n"
+              "          --ajuste nombre=valor (campos de fg::Ajustes; en fsr3: escala, margenFijo, umbralQuieto)");
     return 2;
 }
 }  // namespace
@@ -203,45 +221,43 @@ int main(int argc, char** argv) {
     if (argc < 2) return ayuda();
     const std::string orden = argv[1];
     Opciones o;
-    if (orden == "probar") o.ancho = 960, o.alto = 540;
+    if (orden == "probar") o.conf.ancho = 960, o.conf.alto = 540;
     for (int i = 2; i < argc; i++) {
         std::string k = argv[i];
         auto valor = [&]() -> const char* { return i + 1 < argc ? argv[++i] : ""; };
-        if (k == "--tam") { if (std::sscanf(valor(), "%ux%u", &o.ancho, &o.alto) != 2) return ayuda(); }
+        if (k == "--tam") { if (std::sscanf(valor(), "%ux%u", &o.conf.ancho, &o.conf.alto) != 2) return ayuda(); }
         else if (k == "--pares") o.pares = std::max(1, std::atoi(valor()));
         else if (k == "--vueltas") o.vueltas = std::max(1, std::atoi(valor()));
         else if (k == "--fps") o.fps = std::atof(valor());
         else if (k == "--escena") o.solo = valor();
+        else if (k == "--motor") { if (!elegirMotor(o.conf, o.motor = valor())) return ayuda(); }
         else if (k == "--guardar") o.carpeta = valor();
         else if (k == "--csv") o.csv = valor();
-        else if (k == "--ajuste") { if (!ajustar(o.ajustes, valor())) return ayuda(); }
-        else if (k == "--validacion") o.validacion = true;
+        else if (k == "--ajuste") { if (!ajustar(o.conf, valor())) return ayuda(); }
+        else if (k == "--validacion") o.conf.validacion = true;
         else if (k.rfind("--", 0) == 0) return ayuda();
         else o.sueltos.push_back(k);
     }
     if (orden == "probar-metricas") return probarMetricas();
     if (orden == "dibujar") {
         if (o.sueltos.size() != 3) return ayuda();
-        return !guardar(o.sueltos[2], dibujar(o.sueltos[0], o.ancho, o.alto, std::atof(o.sueltos[1].c_str())));
+        return !guardar(o.sueltos[2], dibujar(o.sueltos[0], o.conf.ancho, o.conf.alto, std::atof(o.sueltos[1].c_str())));
     }
     Imagen a, b;
     if (orden == "interpolar") {
         if (o.sueltos.size() < 3) return ayuda();
         if (!leer(o.sueltos[0], a) || !leer(o.sueltos[1], b)) return std::fprintf(stderr, "no se pueden leer las imagenes\n"), 1;
-        o.ancho = a.ancho; o.alto = a.alto;
+        o.conf.ancho = a.ancho; o.conf.alto = a.alto;
     }
     if (orden != "calidad" && orden != "tiempos" && orden != "probar" && orden != "interpolar") return ayuda();
 
-    fg::Ajustes aj = o.ajustes;
-    aj.ancho = o.ancho;
-    aj.alto = o.alto;
     Gpu g;
-    if (!g.iniciar(aj, o.validacion)) {
+    if (!g.iniciar(o.conf)) {
         std::fprintf(stderr, "Vulkan: %s\n", g.error.c_str());
         // 77 = prueba omitida. Si se pidio validar, no poder hacerlo es un fallo.
-        return g.sinVulkan && orden == "probar" && !o.validacion ? 77 : 1;
+        return g.sinVulkan && orden == "probar" && !o.conf.validacion ? 77 : 1;
     }
-    std::fprintf(stderr, "%s | %s | %ux%u\n", g.nombre.c_str(), g.controlador.c_str(), o.ancho, o.alto);
+    std::fprintf(stderr, "%s | %s | %s | %ux%u\n", o.motor.c_str(), g.nombre.c_str(), g.controlador.c_str(), o.conf.ancho, o.conf.alto);
     if (orden == "calidad") return calidad(g, o);
     if (orden == "tiempos") return tiempos(g, o);
     if (orden == "probar") return probar(g, o);

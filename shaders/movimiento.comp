@@ -1,0 +1,72 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_samplerless_texture_functions : require
+#include "comun.glsl"
+// Sustituye lo que un juego sin FSR 3 no entrega: vectores de movimiento y
+// profundidad. Los vectores salen del flujo por bloques de 8x8, afinados pixel
+// a pixel. La profundidad es una suposicion: con dos fotogramas no se puede medir.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = 0) uniform sampler2D anterior;
+layout(binding = 1) uniform sampler2D actual;
+layout(binding = 2) uniform itexture2D bloques;   // pixel actual + v = pixel anterior
+layout(binding = 3, rg16f) uniform writeonly image2D vectores;
+layout(binding = 4, r32f) uniform writeonly image2D profundidad;
+
+const int SIN_VECTORES = 1, PLANA = 2;
+const float CONTRASTE_MINIMO = 0.08;
+vec2 inv, centro;
+
+float diferencia(vec2 v) {
+    const vec2 o[5] = vec2[](vec2(0), vec2(-1.5, -0.5), vec2(0.5, -1.5), vec2(1.5, 0.5), vec2(-0.5, 1.5));
+    vec3 s = vec3(0.0);
+    for (int i = 0; i < 5; i++)
+        s += abs(textureLod(anterior, (centro + o[i] + v) * inv, 0.0).rgb -
+                 textureLod(actual,   (centro + o[i]) * inv, 0.0).rgb);
+    return (s.r + s.g + s.b) / 15.0;
+}
+
+// Textura alrededor del pixel. Una zona lisa parece quieta aunque se mueva.
+float contraste() {
+    vec3 a = vec3(1.0), b = vec3(0.0);
+    for (int i = 0; i < 9; i++) {
+        vec3 c = textureLod(actual, (centro + 1.5 * vec2(i % 3 - 1, i / 3 - 1)) * inv, 0.0).rgb;
+        a = min(a, c); b = max(b, c);
+    }
+    return luminancia(b - a);
+}
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(p, pc.tamDestino))) return;
+    inv = 1.0 / vec2(pc.tamOrigen);
+    centro = (vec2(p) + 0.5) * vec2(pc.tamOrigen) / vec2(pc.tamDestino);
+
+    vec2 v = vec2(0.0);
+    bool fijo = false;
+    if ((pc.marcas & SIN_VECTORES) == 0) {
+        ivec2 tope = pc.tamPadre - 1, b = ivec2(floor(centro / 8.0 - 0.5));
+        vec2 vistos[4];
+        float menor = 1e9, peor = 0.0;
+        for (int i = 0; i < 4; i++) {
+            vec2 c = vec2(texelFetch(bloques, clamp(b + ivec2(i & 1, i >> 1), ivec2(0), tope), 0).xy);
+            vistos[i] = c;
+            bool repetido = false;  // casi todos los vecinos coinciden
+            for (int j = 0; j < i; j++) repetido = repetido || vistos[j] == c;
+            if (repetido) continue;
+            float d = diferencia(c);
+            if (c != vec2(0.0)) peor = max(peor, d);
+            if (d < menor) { menor = d; v = c; }
+        }
+        float quieto = diferencia(vec2(0.0));
+        if (quieto <= max(menor, pc.ajuste.x)) v = vec2(0.0);
+        // Pixel que no cambia aunque a su lado haya movimiento que no lo explica:
+        // casi siempre es interfaz, y va delante de todo.
+        fijo = v == vec2(0.0) && peor > quieto + pc.ajuste.w && contraste() > CONTRASTE_MINIMO;
+    }
+
+    // Al mover la camara, lo cercano recorre mas pantalla.
+    float z = 10.0;
+    if ((pc.marcas & PLANA) == 0) z = fijo ? 0.2 : z / (1.0 + length(v) / 16.0);
+    imageStore(vectores, p, vec4(v, 0.0, 0.0));
+    imageStore(profundidad, p, vec4(pc.ajuste.y / z + pc.ajuste.z));
+}

@@ -26,8 +26,43 @@ foreach(s ${SHADERS})
   list(APPEND CABECERAS_SPIRV ${GEN}/${s}.comp.h)
 endforeach()
 
-add_library(nucleo STATIC src/nucleo/interpolador.cpp ${CABECERAS_SPIRV})
-target_include_directories(nucleo PUBLIC src/nucleo PRIVATE ${GEN})
+# Shaders de AMD FSR 3.1.4 sin modificar, con el codigo de CPU reescrito en src/fsr3.
+set(FFX ${CMAKE_SOURCE_DIR}/terceros/fidelityfx)
+file(GLOB PASADAS_FFX CONFIGURE_DEPENDS ${FFX}/pasadas/*.glsl)
+file(GLOB_RECURSE CABECERAS_FFX CONFIGURE_DEPENDS ${FFX}/gpu/*.h)
+set(LISTA_INC "")
+set(LISTA_ENUM "")
+set(LISTA_TABLA "")
+foreach(f ${PASADAS_FFX} ${CMAKE_SOURCE_DIR}/shaders/movimiento.comp)
+  get_filename_component(n ${f} NAME_WE)
+  string(REGEX REPLACE "^ffx_" "" n ${n})
+  add_custom_command(
+    OUTPUT ${GEN}/${n}.h
+    COMMAND ${GLSLANG} -V --target-env vulkan1.1 --quiet -S comp -DFFX_GPU=1 -DFFX_GLSL=1 -DFFX_HALF=0
+            -DFFX_FRAMEINTERPOLATION_OPTION_LOW_RES_MOTION_VECTORS=1 -DFFX_FRAMEINTERPOLATION_OPTION_JITTER_MOTION_VECTORS=0
+            -DFFX_FRAMEINTERPOLATION_OPTION_INVERTED_DEPTH=0 -DFFX_OPTICALFLOW_OPTION_HDR_COLOR_INPUT=0
+            -I${CMAKE_SOURCE_DIR}/shaders -I${FFX}/gpu -I${FFX}/gpu/opticalflow -I${FFX}/gpu/frameinterpolation
+            --vn spv_${n} -o ${GEN}/${n}.h ${f}
+    DEPENDS ${f} ${CABECERAS_FFX} shaders/comun.glsl
+    VERBATIM)
+  list(APPEND CABECERAS_FSR3 ${GEN}/${n}.h)
+  string(APPEND LISTA_INC "#include \"${n}.h\"\n")
+  string(APPEND LISTA_ENUM "    S_${n},\n")
+  string(APPEND LISTA_TABLA "    {\"${n}\", spv_${n}, sizeof spv_${n}},\n")
+endforeach()
+file(CONFIGURE OUTPUT ${GEN}/fsr3_spirv.h @ONLY CONTENT "// Generado por CMake.
+#pragma once
+#include <cstddef>
+#include <cstdint>
+@LISTA_INC@
+enum { 
+@LISTA_ENUM@    NumSpirv };
+static const struct { const char* nombre; const uint32_t* palabras; size_t bytes; } kSpirv[] = {
+@LISTA_TABLA@};
+")
+
+add_library(nucleo STATIC src/nucleo/interpolador.cpp src/fsr3/fsr3.cpp ${CABECERAS_SPIRV} ${CABECERAS_FSR3})
+target_include_directories(nucleo PUBLIC src/nucleo src/fsr3 PRIVATE ${GEN})
 target_include_directories(nucleo SYSTEM PUBLIC ${VULKAN_CABECERAS})
 set_target_properties(nucleo PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
@@ -49,4 +84,5 @@ endif()
 enable_testing()
 add_test(NAME metricas COMMAND fgtool probar-metricas)
 add_test(NAME calidad COMMAND fgtool probar)
-set_tests_properties(calidad PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+add_test(NAME fsr3 COMMAND fgtool probar --motor fsr3)
+set_tests_properties(calidad fsr3 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)

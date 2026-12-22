@@ -51,8 +51,10 @@ PFN_vkGetInstanceProcAddr abrir(void*& b) {
 }
 }  // namespace
 
-bool Gpu::iniciar(const fg::Ajustes& ajustes, bool validacion) {
-    ajustes_ = ajustes;
+bool Gpu::iniciar(const Configuracion& conf) {
+    ancho_ = conf.ancho;
+    alto_ = conf.alto;
+    const bool validacion = conf.validacion;
     sinVulkan = true;  // hasta tener un dispositivo utilizable
     if (!(gipa_ = abrir(biblioteca_))) return mal("no se encuentra el cargador de Vulkan");
 #define INST(n) auto n = reinterpret_cast<PFN_vk##n>(gipa_(instancia_, "vk" #n))
@@ -104,7 +106,7 @@ bool Gpu::iniciar(const fg::Ajustes& ajustes, bool validacion) {
 
     INST(EnumeratePhysicalDevices); INST(GetPhysicalDeviceProperties); INST(GetPhysicalDeviceQueueFamilyProperties);
     INST(GetPhysicalDeviceMemoryProperties); INST(EnumerateDeviceExtensionProperties); INST(CreateDevice); INST(GetDeviceProcAddr);
-    INST(GetPhysicalDeviceProperties2);
+    INST(GetPhysicalDeviceProperties2); INST(GetPhysicalDeviceFeatures2);
     EnumeratePhysicalDevices(instancia_, &n, nullptr);
     std::vector<VkPhysicalDevice> lista(n);
     EnumeratePhysicalDevices(instancia_, &n, lista.data());
@@ -117,7 +119,8 @@ bool Gpu::iniciar(const fg::Ajustes& ajustes, bool validacion) {
         if (nota > mejor) mejor = nota, fisico_ = g;
     }
     VkPhysicalDeviceDriverProperties dp{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
-    VkPhysicalDeviceProperties2 p2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &dp};
+    VkPhysicalDeviceSubgroupProperties sg{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES, &dp};
+    VkPhysicalDeviceProperties2 p2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &sg};
     GetPhysicalDeviceProperties2(fisico_, &p2);
     nombre = p2.properties.deviceName;
     controlador = std::string(dp.driverName) + " " + dp.driverInfo;
@@ -136,12 +139,30 @@ bool Gpu::iniciar(const fg::Ajustes& ajustes, bool validacion) {
     EnumerateDeviceExtensionProperties(fisico_, nullptr, &n, ext.data());
     usar.clear();
     if (hay(ext, "VK_KHR_portability_subset")) usar.push_back("VK_KHR_portability_subset");
+    // Los shaders de AMD leen fuera de la imagen en los bordes y cuentan con recibir
+    // cero, como garantiza Direct3D. En Vulkan hay que pedirlo.
+    VkPhysicalDeviceImageRobustnessFeaturesEXT ir{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_ROBUSTNESS_FEATURES_EXT};
+    const bool hayRobustez = hay(ext, VK_EXT_IMAGE_ROBUSTNESS_EXTENSION_NAME);
+    VkPhysicalDeviceFeatures2 tiene{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, hayRobustez ? &ir : nullptr};
+    GetPhysicalDeviceFeatures2(fisico_, &tiene);
+    lecturaSegura = ir.robustImageAccess;
+    if (lecturaSegura) usar.push_back(VK_EXT_IMAGE_ROBUSTNESS_EXTENSION_NAME);
+    VkPhysicalDeviceFeatures quiero{};
+    if (conf.usarFsr3) {
+        const VkPhysicalDeviceFeatures& t = tiene.features;
+        const VkSubgroupFeatureFlags ops = VK_SUBGROUP_FEATURE_BASIC_BIT | VK_SUBGROUP_FEATURE_ARITHMETIC_BIT | VK_SUBGROUP_FEATURE_QUAD_BIT;
+        if (!t.shaderStorageImageExtendedFormats || !t.shaderStorageImageReadWithoutFormat || !t.shaderStorageImageWriteWithoutFormat ||
+            (sg.supportedOperations & ops) != ops || (sg.subgroupSize != 32 && sg.subgroupSize != 64))
+            return mal("esta GPU no cumple los requisitos de FSR 3 (subgrupos de 32 o 64 e imagenes sin formato)");
+        quiero.shaderStorageImageExtendedFormats = quiero.shaderStorageImageReadWithoutFormat = quiero.shaderStorageImageWriteWithoutFormat = VK_TRUE;
+    }
     float prioridad = 1;
     VkDeviceQueueCreateInfo q{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
     q.queueFamilyIndex = familia;
     q.queueCount = 1;
     q.pQueuePriorities = &prioridad;
-    VkDeviceCreateInfo dc{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
+    VkDeviceCreateInfo dc{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, lecturaSegura ? &ir : nullptr};
+    dc.pEnabledFeatures = &quiero;
     dc.queueCreateInfoCount = 1;
     dc.pQueueCreateInfos = &q;
     dc.enabledExtensionCount = uint32_t(usar.size());
@@ -158,7 +179,7 @@ bool Gpu::iniciar(const fg::Ajustes& ajustes, bool validacion) {
 
     VkCommandPoolCreateInfo cp{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, nullptr, VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT, familia};
     VkFenceCreateInfo fc{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
-    VkQueryPoolCreateInfo qc{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, nullptr, 0, VK_QUERY_TYPE_TIMESTAMP, 2, 0};
+    VkQueryPoolCreateInfo qc{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, nullptr, 0, VK_QUERY_TYPE_TIMESTAMP, 3, 0};
     if (f_->CreateCommandPool(dispositivo_, &cp, nullptr, &reserva_) || f_->CreateFence(dispositivo_, &fc, nullptr, &valla_) ||
         f_->CreateQueryPool(dispositivo_, &qc, nullptr, &consultas_)) return mal("objetos de envio");
     VkCommandBufferAllocateInfo ca{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, nullptr, reserva_, VK_COMMAND_BUFFER_LEVEL_PRIMARY, 1};
@@ -166,16 +187,16 @@ bool Gpu::iniciar(const fg::Ajustes& ajustes, bool validacion) {
 
     // Bufer de intercambio: dos entradas, una salida y el resultado del corte.
     VkBufferCreateInfo bc{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
-    bc.size = VkDeviceSize(ajustes.ancho) * ajustes.alto * 4 * 2 + 64;
+    bc.size = VkDeviceSize(ancho_) * alto_ * 4 * 2 + 64;
     bc.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
     if (f_->CreateBuffer(dispositivo_, &bc, nullptr, &bufer_)) return mal("vkCreateBuffer");
     VkMemoryRequirements r;
     f_->GetBufferMemoryRequirements(dispositivo_, bufer_, &r);
     VkPhysicalDeviceMemoryProperties mp;
     GetPhysicalDeviceMemoryProperties(fisico_, &mp);
-    const VkMemoryPropertyFlags quiero = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+    const VkMemoryPropertyFlags visible = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
     uint32_t tipo = 0;
-    while (tipo < mp.memoryTypeCount && !((r.memoryTypeBits >> tipo & 1) && (mp.memoryTypes[tipo].propertyFlags & quiero) == quiero)) tipo++;
+    while (tipo < mp.memoryTypeCount && !((r.memoryTypeBits >> tipo & 1) && (mp.memoryTypes[tipo].propertyFlags & visible) == visible)) tipo++;
     if (tipo == mp.memoryTypeCount) return mal("no hay memoria visible");
     VkMemoryAllocateInfo ma{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, nullptr, r.size, tipo};
     void* dir = nullptr;
@@ -183,9 +204,21 @@ bool Gpu::iniciar(const fg::Ajustes& ajustes, bool validacion) {
         f_->MapMemory(dispositivo_, memoria_, 0, VK_WHOLE_SIZE, 0, &dir)) return mal("memoria de intercambio");
     datos_ = static_cast<uint8_t*>(dir);
 
-    if (!interpolador.crear(fisico_, dispositivo_, f_->nucleo, GetPhysicalDeviceMemoryProperties, ajustes)) return mal(interpolador.error());
+    bien = false;
+    if (conf.usarFsr3) {
+        fg::AjustesFsr3 a = conf.fsr3;
+        a.ancho = ancho_, a.alto = alto_;
+        motor = &fsr3_;
+        bien = fsr3_.crear(fisico_, dispositivo_, f_->nucleo, sg.subgroupSize, GetPhysicalDeviceMemoryProperties, a);
+    } else {
+        fg::Ajustes a = conf.entreluz;
+        a.ancho = ancho_, a.alto = alto_;
+        motor = &interpolador_;
+        bien = interpolador_.crear(fisico_, dispositivo_, f_->nucleo, GetPhysicalDeviceMemoryProperties, a);
+    }
+    if (!bien) return mal(motor->error());
     if (!empezar()) return false;
-    interpolador.grabarInicio(cmd_);
+    motor->grabarInicio(cmd_);
     return enviar();
 }
 
@@ -207,39 +240,52 @@ bool Gpu::enviar() {
 }
 
 bool Gpu::interpolar(const Imagen& a, const Imagen& b, Imagen& salida, bool* corte, float* medida) {
-    const uint32_t w = ajustes_.ancho, h = ajustes_.alto;
+    const uint32_t w = ancho_, h = alto_;
     const size_t bytes = size_t(w) * h * 4;
     if (a.ancho != w || a.alto != h || b.ancho != w || b.alto != h) return mal("tamano de imagen distinto");
     std::memcpy(datos_, a.px.data(), bytes);
     std::memcpy(datos_ + bytes, b.px.data(), bytes);
-    if (!empezar()) return false;
-    for (uint32_t i = 0; i < 2; i++) {
-        VkBufferImageCopy c{i * bytes, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {w, h, 1}};
-        f_->CmdCopyBufferToImage(cmd_, bufer_, interpolador.entrada(i), VK_IMAGE_LAYOUT_GENERAL, 1, &c);
+    auto subir = [&](uint32_t cual, uint32_t hueco) {
+        VkBufferImageCopy c{cual * bytes, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {w, h, 1}};
+        f_->CmdCopyBufferToImage(cmd_, bufer_, motor->entrada(hueco), VK_IMAGE_LAYOUT_GENERAL, 1, &c);
+    };
+    if (motor == &fsr3_) {
+        // Un par suelto no representa a FSR 3: apaga su flujo cuatro fotogramas
+        // despues de un corte, y entre pares distintos hay uno. Se le ensena el
+        // primer fotograma siete veces para que llegue en su regimen normal.
+        for (uint32_t i = 0; i < 7; i++) {
+            if (!empezar()) return false;
+            if (i < 2) subir(0, i);
+            motor->grabarPreparar(cmd_, i);
+            if (i == 6) fsr3_.grabarContadorEnMarcha(cmd_);
+            if (!enviar()) return false;
+        }
+        if (!empezar()) return false;
+        subir(1, 1);
+    } else {
+        if (!empezar()) return false;
+        subir(0, 0);
+        subir(1, 1);
+        motor->grabarPreparar(cmd_, 0);
     }
-    interpolador.grabarPreparar(cmd_, 0);
-    interpolador.grabarPreparar(cmd_, 1);
-    interpolador.grabarInterpolar(cmd_, 1);
+    motor->grabarPreparar(cmd_, 1);
+    motor->grabarInterpolar(cmd_, 1);
     // Las entradas ya se han leido: el bufer se puede reutilizar para la salida.
     VkBufferImageCopy c{0, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {w, h, 1}};
     VkMemoryBarrier mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT};
     f_->CmdPipelineBarrier(cmd_, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &mb, 0, nullptr, 0, nullptr);
-    f_->CmdCopyImageToBuffer(cmd_, interpolador.salida(), VK_IMAGE_LAYOUT_GENERAL, bufer_, 1, &c);
-    VkBufferImageCopy c1{2 * bytes, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {1, 1, 1}};
-    f_->CmdCopyImageToBuffer(cmd_, interpolador.corte(), VK_IMAGE_LAYOUT_GENERAL, bufer_, 1, &c1);
+    f_->CmdCopyImageToBuffer(cmd_, motor->salida(), VK_IMAGE_LAYOUT_GENERAL, bufer_, 1, &c);
+    VkBufferImageCopy c1{2 * bytes, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {motor == &fsr3_ ? 2u : 1u, 1, 1}};
+    f_->CmdCopyImageToBuffer(cmd_, motor->corte(), VK_IMAGE_LAYOUT_GENERAL, bufer_, 1, &c1);
     VkMemoryBarrier hb{VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_HOST_READ_BIT};
     f_->CmdPipelineBarrier(cmd_, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &hb, 0, nullptr, 0, nullptr);
     if (!enviar()) return false;
     salida = Imagen(w, h);
     std::memcpy(salida.px.data(), datos_, bytes);
-    uint16_t m[4];
-    std::memcpy(m, datos_ + 2 * bytes, sizeof m);
-    auto medio = [](uint16_t v) {  // solo valores normales y cero: basta aqui
-        uint32_t e = v >> 10 & 31;
-        return e ? float((v & 1023) + 1024) * std::exp2(float(e) - 25.0f) : 0.0f;
-    };
-    if (corte) *corte = medio(m[0]) > 0.5f;
-    if (medida) *medida = medio(m[1]);
+    float m = 0;
+    const bool c0 = motor->leerCorte(datos_ + 2 * bytes, m);
+    if (corte) *corte = c0;
+    if (medida) *medida = m;
     return true;
 }
 
@@ -250,19 +296,23 @@ bool Gpu::medir(int vueltas, double fps, Tiempos& t) {
     for (int i = 0; i < vueltas + calentar; i++) {
         if (fps > 0) std::this_thread::sleep_until(turno += std::chrono::nanoseconds(int64_t(1e9 / fps)));
         if (!empezar()) return false;
-        f_->CmdResetQueryPool(cmd_, consultas_, 0, 2);
+        f_->CmdResetQueryPool(cmd_, consultas_, 0, 3);
         f_->CmdWriteTimestamp(cmd_, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, consultas_, 0);
-        interpolador.grabarPreparar(cmd_, uint32_t(i));
-        interpolador.grabarInterpolar(cmd_, uint32_t(i));
+        motor->grabarPreparar(cmd_, uint32_t(i));
+        f_->CmdWriteTimestamp(cmd_, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, consultas_, 2);
+        motor->grabarInterpolar(cmd_, uint32_t(i));
         f_->CmdWriteTimestamp(cmd_, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, consultas_, 1);
         auto t0 = Reloj::now();
         if (!enviar()) return false;
         double pared = std::chrono::duration<double, std::milli>(Reloj::now() - t0).count();
-        uint64_t v[2]{};
-        VkResult r = f_->GetQueryPoolResults(dispositivo_, consultas_, 0, 2, sizeof v, v, 8, VK_QUERY_RESULT_64_BIT);
+        uint64_t v[3]{};
+        VkResult r = f_->GetQueryPoolResults(dispositivo_, consultas_, 0, 3, sizeof v, v, 8, VK_QUERY_RESULT_64_BIT);
         if (i < calentar) continue;
         t.paredMs.push_back(pared);
-        if (r == VK_SUCCESS && nsPorTic_ > 0 && v[1] > v[0]) t.gpuMs.push_back(double(v[1] - v[0]) * nsPorTic_ / 1e6);
+        if (r == VK_SUCCESS && nsPorTic_ > 0 && v[1] > v[0]) {
+            t.gpuMs.push_back(double(v[1] - v[0]) * nsPorTic_ / 1e6);
+            t.prepararMs.push_back(double(v[2] - v[0]) * nsPorTic_ / 1e6);
+        }
     }
     return true;
 }
@@ -270,7 +320,8 @@ bool Gpu::medir(int vueltas, double fps, Tiempos& t) {
 Gpu::~Gpu() {
     if (dispositivo_ && f_) {
         f_->DeviceWaitIdle(dispositivo_);
-        interpolador.destruir();
+        interpolador_.destruir();
+        fsr3_.destruir();
         if (bufer_) f_->DestroyBuffer(dispositivo_, bufer_, nullptr);
         if (memoria_) f_->FreeMemory(dispositivo_, memoria_, nullptr);
         if (consultas_) f_->DestroyQueryPool(dispositivo_, consultas_, nullptr);

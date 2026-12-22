@@ -1,6 +1,8 @@
 #include "interpolador.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstring>
 
 #include "corte.comp.h"
 #include "flujo.comp.h"
@@ -18,11 +20,6 @@ constexpr int kSinPadre = 1, kSubpixel = 2;
 VkExtent2D mitad(VkExtent2D t) { return {std::max(1u, (t.width + 1) / 2), std::max(1u, (t.height + 1) / 2)}; }
 VkExtent2D rejilla(VkExtent2D t) { return {(t.width + kCelda - 1) / kCelda, (t.height + kCelda - 1) / kCelda}; }
 }  // namespace
-
-bool Interpolador::fallo(const char* donde, VkResult r) {
-    error_ = std::string(donde) + " (VkResult " + std::to_string(int(r)) + ")";
-    return false;
-}
 
 uint32_t Interpolador::nueva(uint32_t ancho, uint32_t alto, VkFormat formato, VkImageUsageFlags extra) {
     VkImageCreateInfo c{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
@@ -227,6 +224,17 @@ bool Interpolador::crear(VkPhysicalDevice fisico, VkDevice dispositivo, const Ta
         if (!bien) return false;
     }
     return true;
+}
+
+bool Interpolador::leerCorte(const void* b, float& medida) const {
+    uint16_t m[4];
+    std::memcpy(m, b, sizeof m);
+    auto medio = [](uint16_t v) {  // solo valores normales y cero: basta aqui
+        uint32_t e = v >> 10 & 31;
+        return e ? float((v & 1023) + 1024) * std::exp2(float(e) - 25.0f) : 0.0f;
+    };
+    medida = medio(m[1]);
+    return medio(m[0]) > 0.5f;
 }
 
 void Interpolador::destruir() {

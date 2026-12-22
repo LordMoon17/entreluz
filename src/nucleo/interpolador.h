@@ -6,10 +6,8 @@
 //   3. grabarInterpolar(cmd, hueco)  -> salida() = intermedio entre el otro y este
 // Las imagenes estan siempre en VK_IMAGE_LAYOUT_GENERAL tras grabarInicio().
 #pragma once
-#include "tabla_vk.h"
+#include "motor.h"
 
-#include <cstdint>
-#include <string>
 #include <vector>
 
 namespace fg {
@@ -24,23 +22,23 @@ struct Ajustes {
     float umbralCorte = 0.5f;       // parte de la textura sin explicar
 };
 
-class Interpolador {
+class Interpolador final : public Motor {
 public:
-    ~Interpolador() { destruir(); }
+    ~Interpolador() override { destruir(); }
     bool crear(VkPhysicalDevice fisico, VkDevice dispositivo, const TablaVk& vk,
                PFN_vkGetPhysicalDeviceMemoryProperties obtenerMemoria, const Ajustes& ajustes);
-    void destruir();
+    void destruir() override;
 
-    void grabarInicio(VkCommandBuffer cmd);  // una sola vez
-    void grabarPreparar(VkCommandBuffer cmd, uint32_t hueco);
-    void grabarInterpolar(VkCommandBuffer cmd, uint32_t huecoActual);
+    void grabarInicio(VkCommandBuffer cmd) override;
+    void grabarPreparar(VkCommandBuffer cmd, uint32_t hueco) override;
+    void grabarInterpolar(VkCommandBuffer cmd, uint32_t huecoActual) override;
 
-    VkImage entrada(uint32_t hueco) const { return imagenes_[color_[hueco]].imagen; }
-    VkImage salida() const { return imagenes_[salida_].imagen; }
-    VkImage corte() const { return imagenes_[corte_].imagen; }  // 1x1, rgba16f
+    VkImage entrada(uint32_t hueco) const override { return imagenes_[color_[hueco]].imagen; }
+    VkImage salida() const override { return imagenes_[salida_].imagen; }
+    VkImage corte() const override { return imagenes_[corte_].imagen; }  // 1x1, rgba16f
     uint32_t niveles() const { return niveles_; }
-    VkDeviceSize memoria() const { return bytes_; }
-    const std::string& error() const { return error_; }
+    VkDeviceSize memoria() const override { return bytes_; }
+    bool leerCorte(const void* b, float& medida) const override;
 
 private:
     struct Imagen {
@@ -61,7 +59,6 @@ private:
     };
     enum Sombreador { Luma, Reducir, Flujo, Mediana, Corte, Sintesis, NumSombreadores };
 
-    bool fallo(const char* donde, VkResult r = VK_ERROR_UNKNOWN);
     uint32_t nueva(uint32_t ancho, uint32_t alto, VkFormat formato, VkImageUsageFlags extra = 0);
     bool reservarMemoria(PFN_vkGetPhysicalDeviceMemoryProperties obtenerMemoria);
     bool crearTuberias();
@@ -74,7 +71,6 @@ private:
     VkPhysicalDevice fisico_ = VK_NULL_HANDLE;
     VkDevice dispositivo_ = VK_NULL_HANDLE;
     Ajustes ajustes_{};
-    std::string error_;
     uint32_t niveles_ = 0;
     VkDeviceSize bytes_ = 0;
 
