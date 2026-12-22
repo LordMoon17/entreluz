@@ -26,13 +26,14 @@ Cada fase termina con una medida, no con una fecha.
 - [x] Primera partida en un juego, sin cierres ni reinicios de GPU
 - [ ] Comparar con una partida sin la capa
 - [ ] Turnos de 2 segundos en vez de 10, para medir con menos ruido
-- [ ] Hilo de presentación con ritmo regular
-- [ ] Interpolación ×2 con desactivación automática
-- [ ] Primera prueba en un juego
+- [x] Interpolación ×2 con ritmo regular y apagado ante errores, probada en macOS y en máquina virtual
+- [x] Modo automático, que solo genera cuando el juego va lento
+- [ ] Probarla en Windows con la GPU de Apple
+- [ ] Primera partida generando
 
 ## Fase 4: uso diario
 
-- [ ] Límite de FPS adaptado a la pantalla
+- [x] Límite de FPS adaptado a la pantalla
 - [ ] Tecla para activar y comparar
 - [ ] Interfaz animada, transparencias y HDR
 - [ ] Lista de juegos probados con sus medidas

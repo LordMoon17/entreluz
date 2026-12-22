@@ -7,7 +7,7 @@
 La interpolación se basa en **AMD FSR 3.1.4**, de código abierto. Entreluz estima los datos que normalmente le daría el juego: el movimiento y la profundidad.
 
 > [!WARNING]
-> **Todavía no se puede usar en un juego.** Hoy existe el interpolador, medido fuera de línea en macOS y en Windows con la GPU de Apple. La capa que lo conecta con los juegos ya se carga, mide y copia fotogramas, pero **todavía no genera ninguno**. Se ha probado en una partida de PEAK, sin cierres.
+> **Todavía no está probado en un juego.** Hoy existe el interpolador, medido fuera de línea en macOS y en Windows con la GPU de Apple. La capa que lo conecta con los juegos **ya genera fotogramas en macOS con un programa de prueba**, pero no se ha probado así en Windows con la GPU de Apple ni en ningún juego.
 
 ![Motor propio, FSR 3 y fotograma real](docs/imagenes/comparacion-motores.jpg)
 *Giro de cámara, reja y cables. Izquierda: primer algoritmo propio. Centro: FSR 3 con datos estimados. Derecha: el fotograma real.*
@@ -40,8 +40,9 @@ Tabla completa, método y límites en [docs/resultados.md](docs/resultados.md).
 | `fgtool.exe` para Windows x64, ARM64 y ARM64EC | Arranca en una máquina virtual con Windows 11 ARM64, sin GPU |
 | Los dos en Windows 11 ARM64 con la GPU de Apple (M3 Pro) | Medidos sin juego: 13 de 13 pasos bien |
 | Versión x64 en Windows con la GPU | Medida sin juego: 13 de 13 pasos bien |
-| [Capa de paso](docs/capa.md): mide y copia, sin generar | Una partida de PEAK en Windows sin cierres. [Coste pequeño, sin confirmar](docs/resultados.md) |
-| Capa que genera fotogramas en juegos | **Sin programar** |
+| [Capa](docs/capa.md) midiendo y copiando, sin generar | Una partida de PEAK en Windows sin cierres. [Coste pequeño, sin confirmar](docs/resultados.md) |
+| Capa generando, en macOS con un programa de prueba | 59,5 FPS dibujados y 118,9 mostrados |
+| Capa generando, en Windows | Máquina virtual sin GPU. **Sin probar con la GPU de Apple** |
 | Mejora en un juego real | **Sin medir** |
 
 ## Probarlo
@@ -71,7 +72,7 @@ Más órdenes y compilación para Windows en [docs/compilar.md](docs/compilar.md
 | Documento | Contenido |
 |---|---|
 | [Diseño](docs/diseno.md) | Arquitectura, coste, latencia, riesgos y lo que no se promete |
-| [Capa de paso](docs/capa.md) | Modos, registro y qué ocurre si algo falla |
+| [Capa para juegos](docs/capa.md) | Modos, cuándo ayuda, retraso, registro y qué ocurre si algo falla |
 | [Resultados](docs/resultados.md) | Medidas completas y cómo repetirlas |
 | [Plan de prueba en Windows](docs/prueba-windows.md) | Pasos y criterios para seguir o parar |
 | [Hoja de ruta](docs/hoja-de-ruta.md) | Las cuatro fases del proyecto |
@@ -83,4 +84,4 @@ Más órdenes y compilación para Windows en [docs/compilar.md](docs/compilar.md
 
 El código propio tiene licencia [MIT](LICENSE). La carpeta [`terceros/fidelityfx`](terceros/fidelityfx) contiene shaders de AMD FidelityFX SDK 1.1.4 sin modificar, © Advanced Micro Devices, Inc., con su propia [licencia MIT](terceros/fidelityfx/LICENSE.txt). No contiene código, shaders ni modelos de Apple o Lossless Scaling. No está afiliado a Apple, AMD, Microsoft ni Aurora Silicon, y sus marcas pertenecen a sus dueños.
 
-**English:** experimental, open-source frame generation for Windows 11 on ARM running on Apple GPUs. Not usable in games yet: AMD FSR 3.1.4 frame interpolation (unmodified MIT shaders) runs offline in Vulkan with motion vectors and depth estimated from the final images, and is measured against ground truth on macOS and on Windows 11 ARM64 with an M3 Pro GPU; the in-game Vulkan layer is designed but not written yet. Documentation is in Spanish.
+**English:** experimental, open-source frame generation for Windows 11 on ARM running on Apple GPUs. Not tested in games yet: AMD FSR 3.1.4 frame interpolation (unmodified MIT shaders) runs offline in Vulkan with motion vectors and depth estimated from the final images, and is measured against ground truth on macOS and on Windows 11 ARM64 with an M3 Pro GPU; the in-game Vulkan layer generates frames in a macOS test program but has not been tested that way on Windows with the Apple GPU. Documentation is in Spanish.

@@ -1,6 +1,6 @@
 # Diseño
 
-Estado: interpolador medido en macOS y en Windows; capa de paso programada, sin interpolar. Lo marcado como **[medido]** tiene datos en [resultados.md](resultados.md); lo marcado como **[estimado]** es un cálculo; el resto es diseño sin probar.
+Estado: interpolador medido en macOS y en Windows; capa que genera programada y probada en macOS, no en Windows con la GPU de Apple. Lo marcado como **[medido]** tiene datos en [resultados.md](resultados.md); lo marcado como **[estimado]** es un cálculo; el resto es diseño sin probar.
 
 ## Objetivo
 
@@ -92,15 +92,16 @@ Diferencia con el SDK: guarda los dos últimos fotogramas en huecos alternos, as
 5. **Corte.** Mide cuánta textura no ha podido explicar el flujo. Si es mucha, no interpola.
 6. **Síntesis.** Cada píxel elige entre los vectores vecinos y el vector cero. El cero protege la interfaz fija.
 
-### Capa (fase 3)
+### Capa (fase 3, hecha)
 
-La [capa de paso](capa.md) ya hace la copia, dentro de la propia llamada de presentación. El resto de esta lista es el diseño de la capa completa.
+Detalles de uso en [capa.md](capa.md).
 
-- Intercepta la creación de la cadena de imágenes, la adquisición y la presentación. Pide más imágenes y permiso de copia sobre ellas.
+- Intercepta la creación de la cadena de imágenes, la adquisición y la presentación. Pide dos imágenes más, permiso de copia y sincronización vertical.
 - Copia cada fotograma a imágenes propias, para que ninguna del juego quede retenida.
-- Usa una cola de cómputo propia si el controlador la ofrece. Si comparte cola con el juego, protege cada envío con un cerrojo.
-- Presenta desde un hilo propio: primero el intermedio y, medio intervalo después, el real.
-- Ante cualquier error, tamaño no admitido o retraso, **deja pasar los fotogramas reales** y se desactiva.
+- Trabaja **dentro de la llamada de presentación del juego**, en su misma cola y sin hilos propios. Así no hay bloqueos entre hilos, a cambio de compartir la GPU con el juego.
+- Entrega primero el intermedio y después el real. La pantalla los separa un refresco.
+- Frena el juego a medio refresco al generar, para que no se forme una cola de imágenes y crezca el retraso.
+- Ante cualquier error, tamaño no admitido o retraso, **deja pasar los fotogramas reales**.
 
 Los juegos x64 corren traducidos por Prism. La capa puede ser x64 o ARM64EC; la segunda evita traducir su código y es la opción preferida.
 
@@ -134,7 +135,7 @@ Para crear el intermedio hay que esperar al siguiente fotograma real, y este se 
 | 40 | ≈ 18 ms |
 | 30 | ≈ 22 ms |
 
-La generación de fotogramas mejora la fluidez, **no la respuesta del mando**, que empeora un poco. Apple recomienda al menos 30 FPS antes de interpolar. Aquí se empezará con 50 o más, porque no hay vectores del juego.
+La generación de fotogramas mejora la fluidez, **no la respuesta del mando**, que empeora un poco. Apple recomienda al menos 30 FPS antes de interpolar. El modo automático también usa ese mínimo; como aquí no hay vectores del juego, se verá peor cuanto más bajo vaya.
 
 ## Defectos esperables
 
@@ -158,7 +159,7 @@ La generación de fotogramas mejora la fluidez, **no la respuesta del mando**, q
 | Esperas de más por el aviso `compute-no-scope` del controlador | Medir intervalos en la prueba B; ver [resultados](resultados.md) |
 | Mal ritmo: más FPS pero a tirones | Medir intervalos, no solo la media; parar si empeora |
 | Conflicto con antitrampas | No usar en juegos con antitrampas o en línea competitivos |
-| Bloqueo entre hilos en la cola | Primera versión de la capa sin interpolar, solo de paso |
+| Bloqueo entre hilos en la cola | La capa no crea hilos: trabaja en la cola y el hilo del juego |
 
 ## Lo que no se promete
 

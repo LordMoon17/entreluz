@@ -36,6 +36,22 @@ A pesar de la palabra *refused*, **el trabajo no se rechaza**. Según el código
 
 Aquí no tiene efecto, porque no hay pantalla de por medio. **En la capa podría tenerlo:** cada fotograma generado podría esperar a la presentación sin necesidad. En la prueba B no crecieron las esperas, pero esa capa solo copia; falta comprobarlo con la interpolación.
 
+## Capa generando, en macOS
+
+Programa de prueba con una textura que se desplaza, en un M3 Pro y simulando una pantalla de 120 Hz. **No es un juego ni Windows.** Cada prueba dura 5 segundos.
+
+| Caso | FPS dibujados | FPS mostrados |
+|---|---:|---:|
+| Siempre generando | 59,5 | 118,9 |
+| Automático, programa rápido | 118,9 | 118,9 (no genera) |
+| Automático, programa lento | 52,9 | 105,8 |
+
+- Generar costó entre 3,8 y 4,1 ms de GPU con FSR 3, a 540p y 720p.
+- El retraso **calculado** fue de unos 14 ms. No está medido en una pantalla.
+- El fotograma generado coincide con el desplazamiento a medio camino: 99 dB con FSR 3 y entre 37 y 41 dB con el motor propio. Los fotogramas vecinos dan unos 24 dB. Es un movimiento muy fácil: demuestra que la capa entrega la imagen correcta, no la calidad en un juego.
+
+En una máquina virtual con Windows, sin GPU, el freno dejó 59,6 FPS dibujados y 119,3 mostrados.
+
 ## Prueba B: capa de paso en PEAK
 
 Una partida de 6 minutos y 44 segundos en Windows, el 22 de diciembre de 2026, con la [capa de paso](capa.md) copiando 10 segundos sí y 10 no. **La capa no genera fotogramas.** Es la primera vez que Entreluz se ejecuta dentro de un juego.

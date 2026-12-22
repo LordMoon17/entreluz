@@ -1,6 +1,6 @@
 # Plan de prueba en Windows
 
-**Prueba A: superada en ARM64 el 22 de diciembre de 2026** ([resultados](resultados.md)). **Superada también en x64**, con más variación. **Prueba B: cumplida en parte**; falta una partida sin la capa. La C todavía no se puede hacer.
+**Prueba A: superada en ARM64 el 22 de diciembre de 2026** ([resultados](resultados.md)). **Superada también en x64**, con más variación. **Prueba B: cumplida en parte**; falta una partida sin la capa. **La C está preparada y sin hacer.**
 
 Son tres pruebas y cada una decide si se pasa a la siguiente. Ninguna sustituye el controlador, cambia el registro ni toca la instalación del juego.
 
@@ -50,13 +50,7 @@ La [capa de paso](capa.md) está programada y ya se ha ejecutado en PEAK. Se car
 
 Juego de referencia: PEAK, con Vulkan, a 1080p y gráficos bajos, en una partida de un solo jugador.
 
-1. Abre `Entreluz.cmd` y elige **1** para comprobar la capa sin el juego. Sigue solo si las dos pruebas dicen `TODO BIEN`.
-2. Elige **2** para activarla y **4** para copiar la línea de Steam. Pégala en los parámetros de lanzamiento del juego.
-3. Juega 5 minutos en la misma zona. La capa copia 10 segundos sí y 10 no.
-4. Cierra el juego, elige **3** y juega otros 5 minutos en esa zona, ya sin la capa.
-5. Elige **5** y pega la línea normal.
-
-En el mismo arranque, la opción **6** hace la prueba A en x64.
+La partida se hizo en modo `alterna`, que copia 10 segundos sí y 10 no. La que falta se juega con la línea normal de Steam, 5 minutos en la misma zona.
 
 | Medida | Seguir | Revisar antes |
 |---|---|---|
@@ -70,25 +64,35 @@ Primera partida: comprobación, copias y estabilidad **bien**; coste de copiar *
 
 La media de toda la partida no sirve para decidir, porque la escena cambia. También hay que mirar si `presentar_ms` o `adquirir_ms` crecen al copiar.
 
-## Prueba C: capa interpolando
+## Prueba C: capa generando
 
-En la prueba B, PEAK pasó dos tercios del tiempo en el mapa a unos 55 FPS. Mientras siga así, no puede cumplir el objetivo de esta prueba. Hay que usar una zona que se mantenga por encima de 87 FPS o resolver antes ese estado.
+Todo en el mismo arranque y en la misma zona de PEAK, a 1080p y en una partida de un solo jugador.
 
-Juego limitado a 60 FPS y pantalla a 120 Hz. Tres partidas de 5 minutos en la misma zona:
+1. Abre `Entreluz.cmd` y elige **1**. Mide los hercios reales y genera sin el juego. Sigue solo si las dos pruebas dicen `TODO BIEN`.
+2. Juega 5 minutos **sin la capa**, con la línea normal de Steam. Es la partida que falta de la prueba B.
+3. Elige **3**, después **5**, y pega la línea en Steam. Juega 5 minutos: genera 10 segundos sí y 10 no, con un cuadro verde mientras genera.
+4. Elige **2** y después **6**, y pega la línea normal.
 
-1. Sin la capa y sin límite de FPS.
-2. Sin la capa, limitado a 60.
-3. Con la capa, limitado a 60 y mostrando 120.
-
-| Qué se anota | Por qué |
+| Qué se mira | Por qué |
 |---|---|
-| FPS **renderizados** | Es el coste real para el juego |
+| FPS **dibujados** | Es el coste real para el juego |
 | FPS **mostrados** | Es lo que se gana en fluidez |
-| Percentil 95 y 99 del intervalo entre imágenes | Delata los tirones que la media esconde |
+| Percentil 95 del intervalo entre fotogramas | Delata los tirones que la media esconde |
 | Defectos en interfaz, cuerdas y giros | Decide si compensa |
 | Sensación de retraso | La interpolación siempre añade algo |
 
-**Es un éxito si** se muestran al menos 110 FPS, los renderizados no bajan de 55, el percentil 99 del intervalo no pasa de 12 ms y no hay reinicios de GPU.
+PEAK pasó dos tercios del tiempo en el mapa a unos 55 FPS y el resto a unos 135. Por eso hay un criterio para cada estado:
+
+| Medida | Seguir | Revisar antes |
+|---|---|---|
+| Comprobación sin juego | Todo bien | Algún fallo |
+| Mostrados con el juego lento | Al menos 80, y más que sin generar | Menos |
+| Dibujados con el juego lento | Bajan como mucho un 25 % | Bajan más |
+| Mostrados con el juego rápido | Al menos 110 | Menos |
+| Cierres y reinicios de GPU | 0 | 1 o más |
+| Imagen y retraso, a tu juicio | Mejor o igual que sin generar | Peor |
+
+Con el juego rápido se espera que generar **no** compense: baja de unos 120 FPS dibujados a unos 60. Para eso está el modo `auto`, que se prueba después si esta parte sale bien.
 
 ## Si algo va mal
 
