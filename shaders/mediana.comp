@@ -1,0 +1,24 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "comun.glsl"
+// Mediana vectorial 3x3: quita vectores sueltos sin inventar valores medios.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = 0) uniform sampler2D flujo;
+layout(binding = 4, rgba16f) uniform writeonly image2D salida;
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(p, pc.tamDestino))) return;
+    vec4 v[9];
+    for (int i = 0; i < 9; i++)
+        v[i] = texelFetch(flujo, clamp(p + ivec2(i % 3, i / 3) - 1, ivec2(0), pc.tamDestino - 1), 0);
+    vec4 mejor = v[4];
+    float menor = 1e30;
+    for (int i = 0; i < 9; i++) {
+        float s = 0.0;
+        for (int j = 0; j < 9; j++) s += distance(v[i].xy, v[j].xy);
+        if (i == 4) s *= 0.9;  // ante la duda, conservar el propio
+        if (s < menor) { menor = s; mejor = v[i]; }
+    }
+    imageStore(salida, p, vec4(mejor.xy, v[4].z, 0.0));
+}

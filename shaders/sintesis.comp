@@ -1,0 +1,60 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "comun.glsl"
+// Crea el fotograma intermedio. Cada pixel elige entre los vectores de las
+// celdas vecinas y el vector cero, asi los bordes no quedan en escalera de 8x8
+// y la interfaz fija no se arrastra con el fondo.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = 0) uniform sampler2D anterior;
+layout(binding = 1) uniform sampler2D actual;
+layout(binding = 2) uniform sampler2D flujo;
+layout(binding = 3) uniform sampler2D corte;
+layout(binding = 4, rgba8) uniform writeonly image2D salida;
+
+vec2 inv, centro;
+
+float diferencia(vec2 h) {
+    const vec2 o[5] = vec2[](vec2(0), vec2(-1.5, -0.5), vec2(0.5, -1.5), vec2(1.5, 0.5), vec2(-0.5, 1.5));
+    float s = 0.0;
+    for (int i = 0; i < 5; i++) {
+        vec3 d = abs(textureLod(anterior, (centro + o[i] - h) * inv, 0.0).rgb -
+                     textureLod(actual,   (centro + o[i] + h) * inv, 0.0).rgb);
+        s += d.r + d.g + d.b;
+    }
+    return s / 15.0;
+}
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(p, pc.tamDestino))) return;
+    centro = vec2(p) + 0.5;
+    inv = 1.0 / vec2(pc.tamDestino);
+
+    if (texelFetch(corte, ivec2(0), 0).r > 0.5) {
+        // Corte de escena: repetir un fotograma real es mejor que inventar.
+        imageStore(salida, p, vec4(texelFetch(anterior, p, 0).rgb, 1.0));
+        return;
+    }
+
+    // Una celda del nivel mas fino son 8x8 pixeles reales.
+    vec2 g = centro / 8.0 - 0.5;
+    ivec2 g0 = ivec2(floor(g));
+    ivec2 tope = pc.tamPadre - 1;
+
+    vec2 h = 2.0 * textureLod(flujo, centro / (8.0 * vec2(pc.tamPadre)), 0.0).xy;
+    float menor = diferencia(h);
+    for (int i = 0; i < 4; i++) {
+        vec2 c = 2.0 * texelFetch(flujo, clamp(g0 + ivec2(i & 1, i >> 1), ivec2(0), tope), 0).xy;
+        float d = diferencia(c) + pc.ajuste.x;
+        if (d < menor) { menor = d; h = c; }
+    }
+    float quieto = diferencia(vec2(0.0));
+    if (quieto <= max(menor, pc.ajuste.y)) { menor = quieto; h = vec2(0.0); }
+
+    vec2 ua = (centro - h) * inv, ub = (centro + h) * inv;
+    bool da = all(greaterThanEqual(ua, vec2(0.0))) && all(lessThanEqual(ua, vec2(1.0)));
+    bool db = all(greaterThanEqual(ub, vec2(0.0))) && all(lessThanEqual(ub, vec2(1.0)));
+    float peso = da == db ? 0.5 : (db ? 1.0 : 0.0);  // el que tenga la muestra
+    vec3 r = mix(textureLod(anterior, ua, 0.0).rgb, textureLod(actual, ub, 0.0).rgb, peso);
+    imageStore(salida, p, vec4(r, 1.0));
+}

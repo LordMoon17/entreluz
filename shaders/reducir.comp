@@ -1,0 +1,19 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "comun.glsl"
+// Un nivel de la piramide -> el siguiente, con un filtro suave de 4x4.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = 0) uniform sampler2D fina;
+layout(binding = 4, r16f) uniform writeonly image2D salida;
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(p, pc.tamDestino))) return;
+    vec2 c = vec2(p) * 2.0 + 1.0, inv = 1.0 / vec2(pc.tamOrigen);
+    float s = 0.0;
+    s += textureLod(fina, (c + vec2(-0.75, -0.75)) * inv, 0.0).r;
+    s += textureLod(fina, (c + vec2( 0.75, -0.75)) * inv, 0.0).r;
+    s += textureLod(fina, (c + vec2(-0.75,  0.75)) * inv, 0.0).r;
+    s += textureLod(fina, (c + vec2( 0.75,  0.75)) * inv, 0.0).r;
+    imageStore(salida, p, vec4(s * 0.25));
+}

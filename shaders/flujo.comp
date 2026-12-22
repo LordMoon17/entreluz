@@ -1,0 +1,72 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "comun.glsl"
+// Flujo simetrico centrado en el fotograma que se quiere crear (t = 0,5).
+// Para cada celda busca el medio desplazamiento h que hace coincidir
+// anterior(p - h) con actual(p + h). Al estar centrado en el intermedio no
+// quedan huecos que rellenar.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = 0) uniform sampler2D anterior;
+layout(binding = 1) uniform sampler2D actual;
+layout(binding = 2) uniform sampler2D padre;    // xy = h, z = coste
+layout(binding = 4, rgba16f) uniform writeonly image2D salida;
+
+const float COSTE_FUERA = 0.03;  // muestra sin pareja: ni premia ni descarta
+
+vec2 centro, inv;
+
+float coste(vec2 h) {
+    float s = 0.0;
+    for (int y = 0; y < 8; y++)
+    for (int x = 0; x < 8; x++) {
+        vec2 q = centro + vec2(x, y) - 3.5;
+        vec2 a = (q - h) * inv, b = (q + h) * inv;
+        bool dentro = all(greaterThanEqual(min(a, b), vec2(0.0))) &&
+                      all(lessThanEqual(max(a, b), vec2(1.0)));
+        s += dentro ? abs(textureLod(anterior, a, 0.0).r - textureLod(actual, b, 0.0).r)
+                    : COSTE_FUERA;
+    }
+    return s / 64.0;
+}
+
+void main() {
+    ivec2 celda = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(celda, pc.tamDestino))) return;
+    centro = (vec2(celda) + 0.5) * float(CELDA);
+    inv = 1.0 / vec2(pc.tamOrigen);
+
+    vec2 mejor = vec2(0.0), prediccion = vec2(0.0);
+    float cMejor = coste(mejor);
+    if ((pc.marcas & MARCA_SIN_PADRE) == 0) {
+        const ivec2 vecinos[5] = ivec2[](ivec2(0), ivec2(-1, 0), ivec2(1, 0), ivec2(0, -1), ivec2(0, 1));
+        for (int i = 0; i < 5; i++) {
+            ivec2 q = clamp(celda / 2 + vecinos[i], ivec2(0), pc.tamPadre - 1);
+            vec2 h = round(texelFetch(padre, q, 0).xy * 2.0);
+            if (i == 0) prediccion = h;
+            float c = coste(h);
+            if (c < cMejor) { cMejor = c; mejor = h; }
+        }
+    }
+
+    // Busqueda entera alrededor del mejor candidato. El termino de suavidad
+    // evita que las zonas lisas o repetitivas elijan vectores al azar.
+    vec2 base = mejor;
+    float total = cMejor + pc.ajuste.x * length(base - prediccion);
+    for (int y = -pc.radio; y <= pc.radio; y++)
+    for (int x = -pc.radio; x <= pc.radio; x++) {
+        if (x == 0 && y == 0) continue;
+        vec2 h = base + vec2(x, y);
+        float c = coste(h), t = c + pc.ajuste.x * length(h - prediccion);
+        if (t < total) { total = t; cMejor = c; mejor = h; }
+    }
+
+    if ((pc.marcas & MARCA_SUBPIXEL) != 0) {
+        // Parabola por eje: precision por debajo del pixel casi gratis.
+        float izq = coste(mejor - vec2(1, 0)), der = coste(mejor + vec2(1, 0));
+        float arr = coste(mejor - vec2(0, 1)), aba = coste(mejor + vec2(0, 1));
+        vec2 curva = vec2(izq + der, arr + aba) - 2.0 * cMejor;
+        vec2 d = 0.5 * vec2(izq - der, arr - aba) / max(curva, vec2(1e-5));
+        mejor += clamp(d, vec2(-0.5), vec2(0.5)) * step(vec2(1e-4), curva);
+    }
+    imageStore(salida, celda, vec4(mejor, cMejor, 0.0));
+}

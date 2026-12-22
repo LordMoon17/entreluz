@@ -1,0 +1,26 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "comun.glsl"
+// Decide si entre los dos fotogramas hay un corte de escena. Compara lo que el
+// flujo no ha sabido explicar con el contraste que tiene la imagen.
+layout(local_size_x = 1) in;
+layout(binding = 0) uniform sampler2D flujo;
+layout(binding = 1) uniform sampler2D actual;
+layout(binding = 2) uniform sampler2D anterior;
+layout(binding = 4, rgba16f) uniform writeonly image2D salida;
+
+void main() {
+    float error = 0.0, n = 0.0;
+    vec2 suma = vec2(0.0), cuad = vec2(0.0);
+    for (int y = 0; y < pc.tamOrigen.y; y++)
+    for (int x = 0; x < pc.tamOrigen.x; x++) {
+        vec2 uv = (vec2(x, y) + 0.5) / vec2(pc.tamOrigen);
+        vec2 l = vec2(textureLod(anterior, uv, 0.0).r, textureLod(actual, uv, 0.0).r);
+        error += texelFetch(flujo, ivec2(x, y), 0).z;
+        suma += l; cuad += l * l; n += 1.0;
+    }
+    vec2 desv = sqrt(max(cuad / n - (suma / n) * (suma / n), vec2(0.0)));
+    float contraste = max(max(desv.x, desv.y), abs(suma.x - suma.y) / n);
+    float medida = (error / n) / max(contraste, 0.02);
+    imageStore(salida, ivec2(0), vec4(medida > pc.ajuste.x ? 1.0 : 0.0, medida, error / n, contraste));
+}

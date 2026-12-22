@@ -1,0 +1,4 @@
+build*/
+salida/
+*.spv
+.DS_Store
